@@ -471,7 +471,7 @@ input[type="checkbox"] { accent-color: var(--forest); width: 16px; height: 16px;
 .pet-notice { grid-column: 1 / -1; display: grid; gap: 8px; justify-items: start; padding: 22px; border: 1px dashed #cbd7cd; border-radius: 13px; background: var(--paper); }
 .pet-notice strong { font-size: 15px; }
 .pet-notice p { margin: 0; color: var(--muted); font-size: 13px; max-width: 48em; }
-.pet-detail { position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow-y: auto; overscroll-behavior: contain; background: var(--paper); border: 1px solid var(--line); border-radius: 15px; padding: 13px; }
+.pet-detail { background: var(--paper); border: 1px solid var(--line); border-radius: 15px; padding: 13px; }
 .pet-hero { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 10px; padding: 13px; border-radius: 11px; background: var(--tint, #e3ebe0); }
 .pet-hero h3 { margin: 3px 0 4px; font-size: 19px; overflow-wrap: anywhere; }
 .pet-hero p { margin: 0 0 7px; font-size: 12px; }
@@ -481,6 +481,13 @@ input[type="checkbox"] { accent-color: var(--forest); width: 16px; height: 16px;
 .pet-section { margin-top: 14px; }
 .pet-section h4 { margin: 0 0 7px; font-size: 13px; color: var(--forest); }
 .pet-section .detail-info { grid-template-columns: minmax(0, 1fr); }
+.pet-section .pet-individual-info { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.pet-individual-info div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.pet-collapsible summary { display: flex; align-items: center; justify-content: space-between; min-height: 28px; list-style: none; cursor: pointer; color: var(--forest); font-size: 13px; font-weight: 700; }
+.pet-collapsible summary::-webkit-details-marker { display: none; }
+.pet-collapsible summary::after { content: ""; width: 6px; height: 6px; margin-right: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.pet-collapsible[open] summary { margin-bottom: 7px; }
+.pet-collapsible[open] summary::after { transform: rotate(225deg); }
 .pet-hint { color: var(--muted); font-size: 12px; margin: 12px 0 0; }
 .pet-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 
@@ -504,7 +511,7 @@ input[type="checkbox"] { accent-color: var(--forest); width: 16px; height: 16px;
 
 @media (max-width: 790px) {
   .pets-layout { grid-template-columns: minmax(0, 1fr); }
-  .pet-detail { position: static; max-height: 58vh; overflow-y: auto; order: -1; }
+  .pet-detail { order: -1; }
   .tabs { order: 3; width: 100%; }
 }
 @media (max-width: 560px) {

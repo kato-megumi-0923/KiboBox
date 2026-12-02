@@ -1273,12 +1273,8 @@ function applyPetSnapshot(snapshot) {
     const feature = featureTable[String(pet.feature_id)]?.name ?? "";
     const gradeName = gradeTable[String(pet.pet_talent_id)]?.name ?? "";
     const building = buildTable[String(pet.work_build_id)] ?? "";
-    const talents = (pet.talent_ids ?? []).map(id => {
-      const talent = talentTable[String(id)];
-      return talent
-        ? { name: talent.name, level: talent.level ?? 0, desc: talent.desc ?? "" }
-        : { name: `天赋 #${id}`, level: 0, desc: "" };
-    });
+    const talents = (pet.talent_ids ?? []).filter(id => Number(id) > 0)
+      .map(id => resolvePetTalent(id, talentTable[String(id)]));
     const labor = (pet.labor_info ?? []).map(item => {
       const name = laborNames[String(item.laborId)] ?? `工种 #${item.laborId}`;
       return {
@@ -1395,6 +1391,17 @@ function renderPets() {
   renderPetDetail(found.find(row => row.pet.guid === selectedGuid) ?? null);
 }
 
+function resolvePetTalent(id, talent) {
+  const name = String(talent?.name ?? "").trim();
+  if (name && name !== "0") {
+    return { name, level: talent.level ?? 0, desc: talent.desc ?? "" };
+  }
+  if (String(id) === "50010220") {
+    return { name: "促进孵化", level: 2, desc: "所有奇波蛋孵化时间-1350秒。" };
+  }
+  return { name: `天赋 #${id}`, level: 0, desc: "" };
+}
+
 function petRanchLabel(role) {
   return { harvest: "牧场采集", product: "牧场产出" }[role] ?? "牧场";
 }
@@ -1470,6 +1477,12 @@ function renderPetDetail(row) {
     return;
   }
   const { pet, species } = row;
+  const previousSections = new Map(Array.from(host.querySelectorAll("details[data-section]"),
+    section => [section.dataset.section, section.open]));
+  const collapsible = (key, title, content, defaultOpen = false) => el("details", {
+    cls: "pet-section pet-collapsible", "data-section": key,
+    ...((previousSections.get(key) ?? defaultOpen) ? { open: "" } : {}),
+  }, [el("summary", { text: title }), content]);
   const facets = species?.facets ?? {};
   const info = [
     ["等级", `${pet.lv} / 70`],
@@ -1480,20 +1493,22 @@ function renderPetDetail(row) {
     ["槽位", pet.box_slot ? `${pet.box_slot} 号位` : "—"],
     ["锁定", pet.is_lock ? "已锁定" : "否"],
     ["数据 ID", String(pet.pet_id)],
-    ["GUID", pet.guid],
   ];
   if (row.feature) info.push(["特性", row.feature]);
+  if (Number.isFinite(pet.mount_speed)) {
+    info.push(["骑乘速度", pet.mount_speed > 0 ? pet.mount_speed.toLocaleString("zh-CN") : "不可骑乘"]);
+  } else if (species?.mount) {
+    info.push(["骑乘速度", "导出未提供"]);
+  }
   if (Number(pet.ranch_block_id) > 0) info.push(["牧场派驻", petRanchLocation(pet)]);
   if (pet.work_build_guid || pet.work_build_id || pet.work_block_id) {
     const place = row.building || `#${pet.work_build_id || "—"}`;
     info.push(["驻扎建筑", row.building ? place : `${place}${pet.work_block_id ? ` · 区块 ${pet.work_block_id}` : ""}`]);
-    if (pet.work_build_guid) info.push(["建筑 GUID", String(pet.work_build_guid)]);
   }
   const speciesInfo = species ? [
     ["阶段", facets.阶段.join(" · ") || "—"],
     ["种族", facets.种族.join(" · ") || "—"],
     ["体型", facets.体型.join(" · ") || "—"],
-    ["骑乘", species.mount ? `${species.mount.min}–${species.mount.max}` : "不可骑乘"],
     ["牧场期望", species.ranch.map(item => `${item.name} ${item.expectedPerDay}/日`).join(" · ") || "—"],
   ] : [];
   const flags = petFlags(pet);
@@ -1529,7 +1544,7 @@ function renderPetDetail(row) {
       el("span", { cls: "pet-flag", text: flag })))] : []),
     el("section", { cls: "pet-section" }, [
       el("h4", { text: "个体资料" }),
-      el("dl", { cls: "detail-info" }, info.map(([name, value]) =>
+      el("dl", { cls: "detail-info pet-individual-info" }, info.map(([name, value]) =>
         el("div", {}, [el("dt", { text: name }), el("dd", { text: value })]))),
     ]),
     ...(row.skills.length ? [el("section", { cls: "pet-section" }, [
@@ -1540,8 +1555,7 @@ function renderPetDetail(row) {
         el("small", { text: `Lv.${skill.level}` }),
       ]))),
     ])] : []),
-    ...(row.six.length ? [el("section", { cls: "pet-section" }, [
-      el("h4", { text: row.six.some(item => item.panel != null) ? "六维面板" : "六维资质" }),
+    ...(row.six.length ? [collapsible("six", row.six.some(item => item.panel != null) ? "六维面板" : "六维资质",
       el("ul", { cls: "six-grid" }, row.six.map(item => el("li", {}, [
         el("span", { text: item.name }),
         el("b", { text: item.panel != null ? panelText(item.name, item.panel) : statText(item.value) }),
@@ -1551,24 +1565,22 @@ function renderPetDetail(row) {
             : `Lv.${item.level}`,
         }),
       ]))),
-    ])] : []),
-    ...(row.genes.length ? [el("section", { cls: "pet-section" }, [
-      el("h4", { text: "词条" }),
+    )] : []),
+    ...(row.genes.length ? [collapsible("genes", "词条",
       el("div", { cls: "pet-genes" }, row.genes.map(gene => el("span", {
         cls: "pet-gene",
         text: gene.level ? `${gene.name} Lv.${gene.level}` : gene.name,
         ...(gene.score == null ? {} : { title: `稀有度 ${gene.rarity ?? "—"} · 评分 ${gene.score}` }),
       }))),
-    ])] : []),
-    ...(row.talents.length ? [el("section", { cls: "pet-section" }, [
-      el("h4", { text: "天赋" }),
+    )] : []),
+    ...(row.talents.length ? [collapsible("talents", "天赋",
       el("ul", { cls: "pet-talents" }, row.talents.map(talent => el("li", {}, [
         el("strong", { text: talent.level ? `${talent.name} Lv.${talent.level}` : talent.name }),
         ...(talent.desc ? [el("small", { text: talent.desc })] : []),
       ]))),
-    ])] : []),
-    ...(row.labor.length ? [el("section", { cls: "pet-section" }, [
-      el("h4", { text: "家园工种" }),
+      true,
+    )] : []),
+    ...(row.labor.length ? [collapsible("labor", "家园工种",
       el("ul", { cls: "pet-labor" }, row.labor.map(item => el("li", {}, [
         el("span", { text: item.name }),
         el("b", { text: String(item.grade) }),
@@ -1579,12 +1591,12 @@ function renderPetDetail(row) {
           ].filter(Boolean).join(" · "),
         }),
       ]))),
-    ])] : []),
-    ...(species ? [el("section", { cls: "pet-section" }, [
-      el("h4", { text: "图鉴资料" }),
+      true,
+    )] : []),
+    ...(species ? [collapsible("species", "图鉴资料",
       el("dl", { cls: "detail-info" }, speciesInfo.map(([name, value]) =>
         el("div", {}, [el("dt", { text: name }), el("dd", { text: value })]))),
-    ])] : [el("p", { cls: "pet-hint", text: "图鉴里还没有收录这只奇波，只显示导出文件中的字段。" })]),
+    )] : [el("p", { cls: "pet-hint", text: "图鉴里还没有收录这只奇波，只显示导出文件中的字段。" })]),
     ...(actions.children.length ? [actions] : []),
   );
 }
