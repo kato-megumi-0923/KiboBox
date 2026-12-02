@@ -74,7 +74,10 @@ func previousLayout() string {
 	if local == "" {
 		return ""
 	}
-	raw, err := os.ReadFile(filepath.Join(local, "KiboSelector", "filters.json"))
+	raw, err := os.ReadFile(filepath.Join(local, "KiboBox", "filters.json"))
+	if err != nil {
+		raw, err = os.ReadFile(filepath.Join(local, "KiboSelector", "filters.json"))
+	}
 	if err != nil {
 		return ""
 	}
@@ -95,12 +98,12 @@ func main() {
 		log.Fatal(err)
 	}
 	mygo.SetFrontend(site)
-	mygo.App.SetName("星原奇波")
+	mygo.App.SetName("蓝原宝盒")
 	mygo.Bind(IconSettings{})
 	mygo.Bind(PetLibrary{})
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:           "星原奇波",
+			Title:           "蓝原宝盒",
 			Width:           1260,
 			Height:          900,
 			MinWidth:        700,

@@ -25,3 +25,32 @@ func TestPetLibraryPreservesHeroIDs(t *testing.T) {
 		t.Fatal("snapshot data differs from the original export")
 	}
 }
+
+func TestPetConfigUsesBoxDirAndFallsBack(t *testing.T) {
+	local := t.TempDir()
+	t.Setenv("LOCALAPPDATA", local)
+	legacy := filepath.Join(local, "KiboSelector")
+	if err := os.MkdirAll(legacy, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacy, "pets-source.json"), []byte(`{"path":"D:/old.json"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readPetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "D:/old.json" {
+		t.Fatalf("legacy config = %q", got)
+	}
+	if err := writePetConfig("D:/new.json"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(local, "KiboBox", "pets-source.json")); err != nil {
+		t.Fatalf("new config not written: %v", err)
+	}
+	got, err = readPetConfig()
+	if err != nil || got != "D:/new.json" {
+		t.Fatalf("box config = %q, %v", got, err)
+	}
+}

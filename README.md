@@ -1,8 +1,8 @@
-# 星原奇波
+# 蓝原宝盒
 
 《蓝色星原：旅谣》的 Windows 工具。用「我的奇波」查看自己抓到的个体，用「奇波图鉴」查物种、工种和捕捉点位。
 
-星原奇波独立运行，仅读取用户选中的本地奇波 JSON 文件，不连接游戏进程，也不读取或修改游戏内存。游戏关闭时仍可浏览内置图鉴和已导入的奇波记录。
+蓝原宝盒独立运行，仅读取用户选中的本地奇波 JSON 文件，不连接游戏进程，也不读取或修改游戏内存。游戏关闭时仍可浏览内置图鉴和已导入的奇波记录。
 
 ## 我的奇波
 
@@ -42,9 +42,9 @@
 
 ## 下载与启动
 
-从 [GitHub Releases](https://github.com/kato-megumi-0923/AzurKibo/releases/latest) 下载 Windows x64 压缩包，解压后双击 `星原奇波.exe`。运行需要 Microsoft Edge WebView2 Runtime。
+从 [GitHub Releases](https://github.com/kato-megumi-0923/KiboBox/releases/latest) 下载 Windows x64 压缩包，解压后双击 `蓝原宝盒.exe`。运行需要 Microsoft Edge WebView2 Runtime。
 
-从源码构建时，在 Windows 上用 Go 1.27.3 或更新版本运行 `./build.ps1`，主程序生成在 `build/星原奇波.exe`。图鉴、插画和弗利斯点位数据分别通过 `update_catalog.py`、`update_art.py` 和 `update_flis_map.py` 更新，更新后需重新构建。
+从源码构建时，在 Windows 上用 Go 1.27.3 或更新版本运行 `./build.ps1`，主程序生成在 `build/蓝原宝盒.exe`。图鉴、插画和弗利斯点位数据分别通过 `update_catalog.py`、`update_art.py` 和 `update_flis_map.py` 更新，更新后需重新构建。
 
 ## 资料来源
 

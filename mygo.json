@@ -1,11 +1,11 @@
 {
-  "name": "KiboSelector",
-  "slug": "kibo-selector",
-  "identifier": "com.mygo.kiboselector",
+  "name": "KiboBox",
+  "slug": "kibobox",
+  "identifier": "com.mygo.kibobox",
   "version": "0.3.2",
   "icon": "web/icons/brand.png",
   "out": "build/mygo",
   "windows": {
-    "displayName": "星原奇波"
+    "displayName": "蓝原宝盒"
   }
 }

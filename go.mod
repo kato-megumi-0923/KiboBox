@@ -1,4 +1,4 @@
-module kibo-selector
+module kibobox
 
 go 1.27.3
 

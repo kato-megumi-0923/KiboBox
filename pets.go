@@ -46,7 +46,7 @@ func petSourceFile() (string, error) {
 	if local == "" {
 		return "", fmt.Errorf("无法找到本机数据目录")
 	}
-	return filepath.Join(local, "KiboSelector", "pets-source.json"), nil
+	return filepath.Join(local, "KiboBox", "pets-source.json"), nil
 }
 
 func readPetConfig() (string, error) {
@@ -55,6 +55,12 @@ func readPetConfig() (string, error) {
 		return "", err
 	}
 	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		// Migrate the data source remembered by the pre-rename build.
+		if local := os.Getenv("LOCALAPPDATA"); local != "" {
+			raw, err = os.ReadFile(filepath.Join(local, "KiboSelector", "pets-source.json"))
+		}
+	}
 	if os.IsNotExist(err) {
 		return "", nil
 	}

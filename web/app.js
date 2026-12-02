@@ -13,8 +13,8 @@ const sorts = new Map([
 const strengthModes = { duel: "奇波对决", coop: "协战" };
 const tierOrder = { T0: 0, T1: 1 };
 const defaultLayout = () => facets.map(name => ({ name, visible: true }));
-const layoutKey = "kibo-selector.filter-layout";
-const iconKey = "kibo-selector.icon";
+const layoutKey = "kibobox.filter-layout";
+const iconKey = "kibobox.icon";
 const iconVariants = new Set(["brand", "500609", "500610", "500611"]);
 const compareNumber = new Intl.Collator("zh-CN", { numeric: true });
 const compareText = new Intl.Collator("zh-CN");
@@ -66,10 +66,10 @@ let layoutDraft = [];
 let activeFilter = null;
 let currentIcon = "brand";
 let queryFrame = 0;
-const pageKey = "kibo-selector.page";
-const liveKey = "kibo-selector.pets-live";
-const petDetailCollapsedKey = "kibo-selector.pet-detail-collapsed";
-const petDetailSectionsKey = "kibo-selector.pet-detail-sections";
+const pageKey = "kibobox.page";
+const liveKey = "kibobox.pets-live";
+const petDetailCollapsedKey = "kibobox.pet-detail-collapsed";
+const petDetailSectionsKey = "kibobox.pet-detail-sections";
 const petDetailSectionDefs = [
   ["skills", "技能", true],
   ["six", "六维面板", false],
