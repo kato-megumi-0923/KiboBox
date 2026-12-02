@@ -37,32 +37,22 @@ function openDialog(dialog) {
   if (dialog.open) return;
   const source = document.activeElement?.getBoundingClientRect();
   dialog.showModal();
-  if (!source?.width || !source.height || dialog.classList.contains("standalone-map")) return;
+  if (!source?.width || !source.height) return;
   const bounds = dialog.getBoundingClientRect();
   const x = Math.max(0, Math.min(bounds.width, source.left + source.width / 2 - bounds.left));
   const y = Math.max(0, Math.min(bounds.height, source.top + source.height / 2 - bounds.top));
   dialog.style.transformOrigin = `${x}px ${y}px`;
 }
-const standaloneMap = new URLSearchParams(location.search).get("standalone") === "map";
 const selected = new Map();
 let rows = [];
+let catalogStatus = new Map();
+let catalogScope = "all";
+let catalogScopeAvailable = false;
+let catalogStatusReady = false;
+let catalogDirty = false;
 let capturePoints = {};
 let mapLandmarks = {};
-let mapExploration = {};
-let mapLabels = {};
-let previousFlisPoints = [];
-let previousFlisLabels = [];
 const flisMapId = "tc-101000";
-const landmarkSymbols = {
-  photo_spot: "📷", viewpoint: "◇", airship: "⚓", commission: "▤",
-  map_mark: "◆", collection_building: "⌂",
-};
-const explorationSymbols = {
-  宝箱: "▣", 每日刷新宝箱: "↻", 乌咪: "✦", 奇波解谜: "◇", 挑战: "⚑",
-  星律: "★", 建筑修复: "⚒", 观景点: "◎", 支线任务: "!", 祭坛子机关: "⌘", 头目: "✹", 其他玩法: "◆",
-  奇波对决: "⚔", 普通奇波蛋: "⬭", 书籍: "▤", 可星结奇波: "●",
-  "采集物·浆果": "●", "采集物·药材": "✚", "采集物·花卉": "✿", "采集物·食材": "✦", "采集物·建材": "◆",
-};
 let kiboById = new Map();
 let evolutionById = new Map();
 let ratings = {};
@@ -203,6 +193,77 @@ function strengthOrder(row, mode) {
   return Math.min(...Object.keys(strengthModes).map(key => tierOrder[strength[key]?.tier] ?? 2));
 }
 
+function catalogScopeRows() {
+  if (!catalogScopeAvailable || catalogScope === "all") return rows;
+  if (catalogScope === "unlocked") {
+    return rows.filter(row => catalogStatus.get(String(row.id)) === "unlocked");
+  }
+  // 没有个人记录的条目也算未开；状态未识别的两边都不进。
+  return rows.filter(row => {
+    const status = catalogStatus.get(String(row.id));
+    return status === "locked" || status === undefined;
+  });
+}
+
+function updateCatalogScope() {
+  const host = byId("catalog-scope");
+  host.hidden = rows.length === 0;
+  const counts = { all: rows.length, unlocked: 0, locked: 0 };
+  let unknown = 0;
+  if (catalogScopeAvailable) {
+    for (const row of rows) {
+      const status = catalogStatus.get(String(row.id));
+      if (status === "unlocked") counts.unlocked += 1;
+      else if (status === "unknown") unknown += 1;
+    }
+    // 没有个人记录的条目归为未开；状态未识别的两边都不算。
+    counts.locked = Math.max(0, rows.length - counts.unlocked - unknown);
+  }
+  if (!catalogScopeAvailable) catalogScope = "all";
+  for (const button of host.querySelectorAll("button[data-scope]")) {
+    const scope = button.dataset.scope;
+    const available = scope === "all" || catalogScopeAvailable;
+    button.disabled = !available;
+    button.setAttribute("aria-pressed", String(scope === catalogScope));
+    const badge = button.querySelector(".scope-count");
+    if (badge) badge.textContent = available ? String(counts[scope] ?? 0) : "—";
+    if (available) button.removeAttribute("title");
+    else button.title = "导入含图鉴记录的奇波 JSON 后可查看";
+  }
+  byId("catalog-unlock-hint").hidden = !catalogStatusReady || catalogScopeAvailable;
+}
+
+function setCatalogScope(scope) {
+  if (scope !== "all" && !catalogScopeAvailable) return;
+  if (catalogScope === scope) return;
+  catalogScope = scope;
+  updateCatalogScope();
+  renderResults(true);
+}
+
+function applyPetCatalog(data) {
+  const records = Array.isArray(data?.pet_catalog) ? data.pet_catalog : null;
+  // 现行格式的空数组无法区分「没有进度」和「没读到」，按不可用处理。
+  catalogScopeAvailable = Boolean(records?.length);
+  catalogStatus = new Map();
+  catalogStatusReady = true;
+  if (catalogScopeAvailable) {
+    for (const record of records) {
+      const id = String(record?.pet_id ?? "").trim();
+      if (!id) continue;
+      const status = Number(record?.status);
+      const value = status === 3 ? "unlocked" : status === 0 ? "locked" : "unknown";
+      if (catalogStatus.get(id) === "unlocked") continue;
+      catalogStatus.set(id, value);
+    }
+  } else {
+    catalogScope = "all";
+  }
+  updateCatalogScope();
+  if (page === "catalog") renderResults();
+  else catalogDirty = true;
+}
+
 function renderResults(animate = false) {
   const terms = getTerms();
   const spec = sorts.get(byId("sort").value);
@@ -210,7 +271,8 @@ function renderResults(animate = false) {
   const scope = spec && explicitScope !== "自动" ? new Set([explicitScope]) : selected.get(spec?.facet)?.values ?? new Set();
   const direction = descending ? -1 : 1;
   const mode = byId("strength-sort").value;
-  const found = rows.filter(row => matches(row, terms)).map(row => ({
+  const scopeRows = catalogScopeRows();
+  const found = scopeRows.filter(row => matches(row, terms)).map(row => ({
     row, value: score(row, spec, scope), rank: strengthOrder(row, mode),
   }));
   found.sort((a, b) => {
@@ -222,9 +284,12 @@ function renderResults(animate = false) {
     if (b.value === null) return -1;
     return direction * (a.value - b.value);
   });
-  byId("result-count").textContent = `${found.length} / ${rows.length} 只`;
+  byId("result-count").textContent = `${found.length} / ${scopeRows.length} 只`;
   if (!found.length) {
-    byId("results").replaceChildren(el("p", { cls: "empty", text: "没有匹配的奇波，试试放宽筛选条件。" }));
+    const empty = !scopeRows.length
+      ? (catalogScope === "locked" ? "这个范围内没有未开的奇波。" : "还没有已开的奇波。")
+      : "没有匹配的奇波，试试放宽筛选条件。";
+    byId("results").replaceChildren(el("p", { cls: "empty", text: empty }));
     return;
   }
   const result = view === "grid"
@@ -498,494 +563,309 @@ function mergeFlisLandmarks(wikiLandmarks, gameLandmarks) {
     !ids.has(p.id) && !namedPoints.has(`${p.landmark}/${landmarkName(p)}`))];
 }
 
-function showCaptureMap(name, groups, initialMap, initialPoint, worldMap = false) {
-  const picker = el("select", { "aria-label": "地图" });
-  const search = el("input", { type: "search", placeholder: "搜索奇波名称或编号", "aria-label": "搜索奇波" });
-  const matches = el("select", { "aria-label": "匹配的奇波" });
-  const status = el("p", { cls: "muted map-search-status", role: "status" });
-  let selectedPet = null;
-  function setMapOptions(preferredMap) {
-    picker.replaceChildren(...Object.entries(groups).map(([key, group]) =>
-      el("option", { value: key, text: `${group.name} · ${group.points.length} 处` })));
-    if (groups[preferredMap]) picker.value = preferredMap;
-  }
-  setMapOptions(initialMap);
-  const close = el("button", { type: "button", cls: "close", "aria-label": "关闭", text: "×" });
-  const fit = el("button", { type: "button", text: "查看全部" });
-  const plus = el("button", { type: "button", "aria-label": "放大", text: "+" });
-  const minus = el("button", { type: "button", "aria-label": "缩小", text: "−" });
-  const list = el("ol", { cls: "map-point-menu", inert: "", "aria-label": "地图点位列表" });
-  const listToggle = el("button", { type: "button", "aria-expanded": "false", text: "展开列表" });
-  const layersToggle = el("button", { type: "button", "aria-expanded": "false", text: "图层" });
-  const layerPanel = el("aside", { cls: "map-layer-panel", inert: "", "aria-label": "地图图层" });
-  const areaFilter = el("select", { "aria-label": "探索区域" });
-  const layerOptions = el("div", { cls: "map-layer-options" });
-  const hideDone = el("input", { type: "checkbox" });
-  const supplement = el("input", { type: "checkbox" });
-  const supplementOption = el("label", { cls: "map-flis-supplement", hidden: "" }, [
-    supplement, el("span", { text: "显示旧版补充点位和地名" }),
-  ]);
-  const labelMode = el("select", { "aria-label": "地名显示" }, [
-    el("option", { value: "auto", text: "自动显示" }),
-    el("option", { value: "all", text: "全部显示" }),
-    el("option", { value: "off", text: "隐藏" }),
-  ]);
-  layerPanel.append(areaFilter, el("label", {}, [hideDone, el("span", { text: "隐藏已完成" })]),
-    el("label", { cls: "map-label-control" }, [el("span", { text: "地名" }), labelMode]), supplementOption, layerOptions);
-  const pointCard = el("aside", { cls: "map-point-card", hidden: "", "aria-live": "polite" });
-  const menu = el("div", { cls: "map-context-menu", hidden: "", role: "group", "aria-label": "点位进度" });
-  const enabledLayers = new Set(["传送点", "地标", "头目"]);
-  let completed = new Set();
-  let areaMap;
-  let selectedPoint;
-  const svg = (tag, attrs = {}) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-    return node;
-  };
-  const map = svg("svg", { class: "local-capture-map", "aria-label": `${name}点位地图` });
-  const layout = el("div", { cls: "local-map-layout map-list-collapsed" }, [map, list, layerPanel, pointCard]);
-  const attribution = el("p", { cls: "muted" });
-  const dialog = el("dialog", { cls: standaloneMap ? "local-map-dialog standalone-map" : "local-map-dialog",
-    "aria-label": `${name}的捕捉点位` }, [
-    el("div", { cls: "local-map-tools" }, [picker, ...(worldMap ? [search, matches] : []),
-      layersToggle, fit, minus, plus, listToggle, ...(standaloneMap ? [] : [close])]),
-    ...(worldMap ? [status] : []),
-    layout,
-    attribution,
-    menu,
-  ]);
-  let entries = [];
-  let view;
-  let drag;
-  let panFrame = 0;
-  let renderedMapId;
-  let mapSize;
-  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  let detailLayer;
-  let detailMapId;
-  let labels = [];
-  let previousLabelScale;
-  let previousLabelGrowth;
-  const labelLayer = svg("g", { "pointer-events": "none", "aria-hidden": "true" });
-  const visibleMapTiles = new Map();
-  function drawMapTiles(unitsPerPixel) {
-    if (!detailMapId) return;
-    const wanted = new Map();
-    if (unitsPerPixel <= 3) {
-      const halfWidth = map.clientWidth * unitsPerPixel / 2;
-      const halfHeight = map.clientHeight * unitsPerPixel / 2;
-      const centerX = view[0] + view[2] / 2;
-      const centerY = view[1] + view[3] / 2;
-      const tileSize = 2048;
-      for (let row = 0; row < 4; row++) {
-        for (let column = 0; column < 4; column++) {
-          const x = column * tileSize;
-          const y = row * tileSize;
-          if (x + tileSize < centerX - halfWidth || x > centerX + halfWidth ||
-              y + tileSize < centerY - halfHeight || y > centerY + halfHeight) continue;
-          wanted.set(`${column}-${row}`, { x, y, width: tileSize, height: tileSize });
-        }
-      }
-    }
-    for (const [key, tile] of visibleMapTiles) {
-      if (wanted.has(key)) continue;
-      tile.remove();
-      visibleMapTiles.delete(key);
-    }
-    for (const [key, bounds] of wanted) {
-      if (visibleMapTiles.has(key)) continue;
-      const tile = svg("image", { ...bounds, href: `./data/maps/detail/${detailMapId}-${key}.webp` });
-      detailLayer.append(tile);
-      visibleMapTiles.set(key, tile);
-    }
-  }
-  function drawMapLabels(scale, markerGrowth) {
-    if (previousLabelScale === scale && previousLabelGrowth === markerGrowth) return;
-    previousLabelScale = scale;
-    previousLabelGrowth = markerGrowth;
-    const mode = labelMode.value;
-    labelLayer.style.display = mode === "off" ? "none" : "";
-    if (mode === "off") return;
+const previewViewWidth = 1020;
+const previewViewHeight = 650;
+const previewTileSize = 2048;
+const mapImageCache = new Map();
+let pendingPreviews = [];
+let previewScrollBound = false;
+let previewReturnFocus = null;
+let previewDrawSeq = 0;
 
-    const occupied = [];
-    const order = scale > 4 ? ["anchor", "region", "local"] : ["anchor", "local", "region"];
-    for (const kind of order) {
-      for (const { label, x, y, width, height, offset, kind: labelKind } of labels) {
-        if (labelKind !== kind) continue;
-        const centerX = x / scale;
-        const displayOffset = offset * markerGrowth;
-        const centerY = y / scale + displayOffset;
-        const box = [centerX - width / 2, centerY - height / 2,
-          centerX + width / 2, centerY + height / 2];
-        const overlaps = mode === "auto" && occupied.some(([left, top, right, bottom]) =>
-          box[0] < right && box[2] > left && box[1] < bottom && box[3] > top);
-        label.style.display = overlaps ? "none" : "";
-        if (!overlaps) {
-          label.setAttribute("transform", `translate(${x} ${y}) scale(${scale})`);
-          if (offset) label.setAttribute("y", displayOffset);
-          occupied.push(box);
-        }
-      }
-    }
+function mapPixelSize(mapId) {
+  return mapId === "tc-200000" ? 2048 : 8192;
+}
+
+function loadMapImage(url) {
+  if (!mapImageCache.has(url)) {
+    mapImageCache.set(url, new Promise(resolve => {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => resolve(image);
+      image.onerror = () => resolve(null);
+      image.src = url;
+    }));
   }
-  const redraw = () => {
-    const { clientWidth, clientHeight } = map;
-    if (!view || !clientWidth || !clientHeight) return;
-    map.setAttribute("viewBox", view.join(" "));
-    const unitsPerPixel = Math.max(view[2] / clientWidth, view[3] / clientHeight);
-    const overviewScale = mapSize / Math.min(clientWidth, clientHeight);
-    const zoom = overviewScale / unitsPerPixel;
-    const markerGrowth = Math.min(1.75, Math.max(1, zoom ** 0.4));
-    const markerScale = unitsPerPixel * markerGrowth;
-    const cellSize = markerScale * 28;
-    drawMapTiles(unitsPerPixel);
-    drawMapLabels(unitsPerPixel, markerGrowth);
-    const occupied = new Set();
-    for (const entry of entries) {
-      const { marker, x, y, point } = entry;
-      if (entry.scale !== markerScale) {
-        marker.setAttribute("transform", `translate(${x} ${y}) scale(${markerScale})`);
-        entry.scale = markerScale;
+  return mapImageCache.get(url);
+}
+
+function mapPointValue(point) {
+  const map = Array.isArray(point?.map) ? point.map.map(Number) : null;
+  return map && Number.isFinite(map[0]) && Number.isFinite(map[1]) ? map : null;
+}
+
+function clusterPreviewPoints(points, radius = 620) {
+  const items = points
+    .map((point, index) => ({ point, index, map: mapPointValue(point) }))
+    .filter(item => item.map);
+  const clusters = [];
+  const remaining = new Set(items.map((_, index) => index));
+  for (let i = 0; i < items.length; i += 1) {
+    if (!remaining.has(i)) continue;
+    remaining.delete(i);
+    const cluster = [items[i]];
+    for (let j = i + 1; j < items.length; j += 1) {
+      if (!remaining.has(j)) continue;
+      const distance = Math.hypot(items[i].map[0] - items[j].map[0], items[i].map[1] - items[j].map[1]);
+      if (distance <= radius) {
+        cluster.push(items[j]);
+        remaining.delete(j);
       }
-      const cell = `${Math.floor((x - view[0]) / cellSize)},${Math.floor((y - view[1]) / cellSize)}`;
-      const priority = !point.landmark && !point.layer || point.landmark === "teleport" ||
-        point.layer === "头目" || entry === selectedPoint;
-      const display = !priority && occupied.has(cell) ? "none" : "";
-      if (marker.style.display !== display) marker.style.display = display;
-      if (display === "") occupied.add(cell);
     }
+    clusters.push(cluster);
+  }
+  return clusters;
+}
+
+function mergePreviewMarkers(points, threshold = 32) {
+  const groups = [];
+  for (const item of points) {
+    const group = groups.find(candidate => candidate.some(member =>
+      Math.hypot(member.map[0] - item.map[0], member.map[1] - item.map[1]) <= threshold));
+    if (group) group.push(item);
+    else groups.push([item]);
+  }
+  return groups.map(group => ({
+    map: [
+      group.reduce((sum, item) => sum + item.map[0], 0) / group.length,
+      group.reduce((sum, item) => sum + item.map[1], 0) / group.length,
+    ],
+    labels: group.map(item => String(item.index + 1)),
+  }));
+}
+
+function previewCropForPoints(mapId, items) {
+  const points = items.filter(item => item.map);
+  if (!points.length) return null;
+  const size = mapPixelSize(mapId);
+  const xs = points.map(item => item.map[0]);
+  const ys = points.map(item => item.map[1]);
+  const pad = 80;
+  let width = Math.max(previewViewWidth, Math.max(...xs) - Math.min(...xs) + pad * 2);
+  let height = Math.max(previewViewHeight, Math.max(...ys) - Math.min(...ys) + pad * 2);
+  const aspect = previewViewWidth / previewViewHeight;
+  if (width / height > aspect) height = width / aspect;
+  else width = height * aspect;
+  // 夹到地图边界时保持视野比例，避免拉伸变形。
+  if (width > size) {
+    width = size;
+    height = width / aspect;
+  }
+  if (height > size) {
+    height = size;
+    width = height * aspect;
+  }
+  const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return {
+    mapId,
+    size,
+    width,
+    height,
+    x: Math.min(Math.max(centerX - width / 2, 0), size - width),
+    y: Math.min(Math.max(centerY - height / 2, 0), size - height),
+    points,
+    markers: mergePreviewMarkers(points),
   };
-  labelMode.addEventListener("change", () => {
-    previousLabelScale = undefined;
-    redraw();
-  });
-  function frame(targets) {
-    const xs = targets.map(entry => entry.x);
-    const ys = targets.map(entry => entry.y);
-    const minX = Math.min(...xs);
-    const minY = Math.min(...ys);
-    const width = Math.max(400, Math.max(...xs) - minX + 320);
-    const height = Math.max(400, Math.max(...ys) - minY + 320);
-    view = [(minX + Math.max(...xs) - width) / 2, (minY + Math.max(...ys) - height) / 2, width, height];
-    redraw();
-  }
-  function centerPoint(target, animate) {
-    cancelAnimationFrame(panFrame);
-    const [x, y, width, height] = view;
-    const dx = target.x - width / 2 - x;
-    const dy = target.y - height / 2 - y;
-    if (!animate || reduceMotion.matches || Math.hypot(dx, dy) < 1) {
-      view[0] = x + dx;
-      view[1] = y + dy;
-      redraw();
-      return;
+}
+
+function previewTiles(crop) {
+  if (crop.size <= previewTileSize) return [];
+  const tiles = [];
+  const firstCol = Math.floor(crop.x / previewTileSize);
+  const lastCol = Math.floor((crop.x + crop.width - 0.01) / previewTileSize);
+  const firstRow = Math.floor(crop.y / previewTileSize);
+  const lastRow = Math.floor((crop.y + crop.height - 0.01) / previewTileSize);
+  for (let row = firstRow; row <= lastRow; row += 1) {
+    for (let col = firstCol; col <= lastCol; col += 1) {
+      tiles.push({ col, row, x: col * previewTileSize, y: row * previewTileSize });
     }
-    const start = performance.now();
-    const step = now => {
-      const progress = Math.min(1, (now - start) / 240);
-      const eased = 1 - (1 - progress) ** 3;
-      view[0] = x + dx * eased;
-      view[1] = y + dy * eased;
-      redraw();
-      if (progress < 1) panFrame = requestAnimationFrame(step);
-    };
-    redraw();
-    panFrame = requestAnimationFrame(step);
   }
-  function select(target, center = true, animate = true) {
-    selectedPoint = target;
-    for (const entry of entries) {
-      entry.button.setAttribute("aria-pressed", String(entry === target));
-      entry.marker.classList.toggle("selected", entry === target);
+  return tiles;
+}
+
+function previewLandmark(mapId, crop) {
+  const points = mapLandmarks[mapId]?.points ?? [];
+  let best = null;
+  let bestDistance = Infinity;
+  const centerX = crop.x + crop.width / 2;
+  const centerY = crop.y + crop.height / 2;
+  for (const item of points) {
+    if (!item?.type || !Array.isArray(item.map)) continue;
+    if (!/[\u3400-\u9fff]/.test(item.type)) continue;
+    const [x, y] = item.map.map(Number);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (x < crop.x || x > crop.x + crop.width || y < crop.y || y > crop.y + crop.height) continue;
+    const distance = (x - centerX) ** 2 + (y - centerY) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = { x, y, name: item.type };
     }
-    const point = target.point;
-    const mapId = groups[picker.value].mapId;
-    const routes = mapLandmarks[mapId].points.filter(p => p.landmark === "teleport" && p.type !== "传送点");
-    const distance = p => Math.hypot(point.position[0] - p.position[0], point.position[2] - p.position[2]);
-    const nearest = routes.reduce((best, p) => !best || distance(p) < distance(best) ? p : best, null);
-    const dismiss = el("button", { type: "button", text: "×", "aria-label": "关闭点位详情" });
-    dismiss.addEventListener("click", () => { pointCard.hidden = true; });
-    const details = el("details", {}, [el("summary", { text: "坐标与刷新" }),
-      el("p", { text: mapPositionText(point) }),
-      ...(point.appearance ? [el("p", { text: point.appearance })] : [])]);
-    pointCard.replaceChildren(el("div", { cls: "map-card-heading" }, [
-      el("strong", { text: point.landmark || point.layer ? point.type : `${selectedPet?.name ?? name} · ${target.number} 号点` }), dismiss,
-    ]));
-    if (nearest && !point.landmark) {
-      const dx = point.map[0] - nearest.map[0], dy = point.map[1] - nearest.map[1];
-      const direction = (Math.abs(dx) > 30 ? dx > 0 ? "右" : "左" : "") +
-        (Math.abs(dy) > 30 ? dy > 0 ? "上" : "下" : "");
-      let heightText = "";
-      if (point.position[1] != null && nearest.position[1] != null) {
-        const height = Math.round(point.position[1] - nearest.position[1]);
-        heightText = Math.abs(height) <= 3 ? " · 基本同高度" : ` · ${height > 0 ? "高" : "低"}约 ${Math.abs(height)} 米`;
-      }
-      pointCard.append(el("p", { text: `${nearest.type} · ${direction || "附近"}约 ${Math.round(distance(nearest))} 米${heightText}` }));
-    }
-    if (point.appearance?.startsWith("昼 0% / 夜") && !point.appearance.startsWith("昼 0% / 夜 0%")) {
-      pointCard.append(el("p", { text: "仅夜间有出现记录" }));
-    }
-    pointCard.append(details);
-    pointCard.hidden = false;
-    labelLayer.before(target.marker);
-    if (center) centerPoint(target, animate);
-    else redraw();
   }
-  function availableLayers(mapId) {
-    const area = areaFilter.value;
-    const includePrevious = mapId === flisMapId && supplement.checked;
-    const sources = [...mapLandmarks[mapId].points, ...(mapExploration[mapId] ?? []),
-      ...(includePrevious ? previousFlisPoints : [])];
-    const buckets = new Map([["头目", []], ["传送点", []], ["地标", []]]);
-    for (const layer of Object.keys(explorationSymbols)) buckets.set(layer, []);
-    for (const point of sources) {
-      if (!point.landmark && area && point.region !== area) continue;
-      const layer = point.layer ?? (point.landmark === "teleport" ? "传送点" : "地标");
-      buckets.get(layer).push(point);
-    }
-    return buckets;
+  return best;
+}
+
+function previewDot(ctx, x, y, radius, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255, 255, 255, .95)";
+  ctx.stroke();
+}
+
+function previewNumberedDot(ctx, x, y, radius, label) {
+  previewDot(ctx, x, y, radius, "#cf372f");
+  if (!label) return;
+  ctx.fillStyle = "#fff";
+  ctx.font = `700 ${label.length > 1 ? radius + 0.5 : radius + 2}px "Microsoft YaHei UI", "Segoe UI", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y + 0.5);
+  ctx.textAlign = "start";
+  ctx.textBaseline = "alphabetic";
+}
+
+function previewLabel(ctx, text, dotX, dotY, font, width, height) {
+  ctx.font = `600 ${font}px "Microsoft YaHei UI", "Segoe UI", sans-serif`;
+  const padding = 3;
+  const textWidth = ctx.measureText(text).width;
+  let x = dotX + 9;
+  let baseline = dotY - 9;
+  if (x + textWidth + padding * 2 > width) x = dotX - 9 - textWidth - padding * 2;
+  x = Math.max(padding, Math.min(x, width - textWidth - padding));
+  if (baseline < font + padding) baseline = dotY + font + 9;
+  baseline = Math.max(font + padding, Math.min(baseline, height - padding));
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255, 255, 255, .94)";
+  ctx.lineJoin = "round";
+  ctx.strokeText(text, x, baseline);
+  ctx.fillStyle = "#1d1d1f";
+  ctx.fillText(text, x, baseline);
+}
+
+async function drawMapPreview(canvas, crop, { outputWidth, outputHeight, dpr, dotRadius, showLabel = false }) {
+  const drawToken = String(++previewDrawSeq);
+  canvas.dataset.drawToken = drawToken;
+  const scaleX = outputWidth / crop.width;
+  const scaleY = outputHeight / crop.height;
+  canvas.width = Math.round(outputWidth * dpr);
+  canvas.height = Math.round(outputHeight * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, outputWidth, outputHeight);
+  let painted = false;
+  const base = await loadMapImage(`./data/maps/${crop.mapId}.webp`);
+  if (!canvas.isConnected || canvas.dataset.drawToken !== drawToken) return false;
+  if (base?.naturalWidth) {
+    const ratio = base.naturalWidth / crop.size;
+    ctx.drawImage(base, crop.x * ratio, crop.y * ratio, crop.width * ratio, crop.height * ratio,
+      0, 0, outputWidth, outputHeight);
+    painted = true;
   }
-  function progressKey(point) {
-    return `${groups[picker.value].mapId}/${point.id}`;
+  const tiles = await Promise.all(previewTiles(crop).map(async tile => ({
+    tile,
+    image: await loadMapImage(`./data/maps/detail/${crop.mapId}-${tile.col}-${tile.row}.webp`),
+  })));
+  if (!canvas.isConnected || canvas.dataset.drawToken !== drawToken) return false;
+  for (const { tile, image } of tiles) {
+    if (!image?.naturalWidth) continue;
+    const left = Math.max(crop.x, tile.x);
+    const top = Math.max(crop.y, tile.y);
+    const right = Math.min(crop.x + crop.width, tile.x + previewTileSize);
+    const bottom = Math.min(crop.y + crop.height, tile.y + previewTileSize);
+    if (right <= left || bottom <= top) continue;
+    ctx.drawImage(image, left - tile.x, top - tile.y, right - left, bottom - top,
+      (left - crop.x) * scaleX, (top - crop.y) * scaleY, (right - left) * scaleX, (bottom - top) * scaleY);
+    painted = true;
   }
-  function contextMenu(event, point) {
-    event.preventDefault();
-    event.stopPropagation();
-    menu.replaceChildren(...[true, false].map(done => {
-      const button = el("button", { type: "button", text: done ? "已完成" : "未完成" });
-      button.addEventListener("click", async () => {
-        menu.hidden = true;
-        const key = progressKey(point);
-        try {
-          await window.mygo.call("MapProgress.Set", key, done);
-          if (done) completed.add(key);
-          else completed.delete(key);
-          render(undefined, true);
-        } catch (error) {
-          status.textContent = "进度保存失败，请重试";
-          console.error(error);
-        }
-      });
-      return button;
-    }));
-    menu.hidden = false;
-    const bounds = dialog.getBoundingClientRect();
-    menu.style.left = `${Math.max(0, Math.min(event.clientX - bounds.left, bounds.width - menu.offsetWidth))}px`;
-    menu.style.top = `${Math.max(0, Math.min(event.clientY - bounds.top, bounds.height - menu.offsetHeight))}px`;
-    menu.firstElementChild.focus();
+  if (!painted) return false;
+  const landmark = previewLandmark(crop.mapId, crop);
+  if (landmark) {
+    const blueX = (landmark.x - crop.x) * scaleX;
+    const blueY = (landmark.y - crop.y) * scaleY;
+    previewDot(ctx, blueX, blueY, dotRadius - 1.5, "#2f6fd0");
+    if (showLabel) previewLabel(ctx, landmark.name, blueX, blueY, 14, outputWidth, outputHeight);
   }
-  function render(pointId, keepView = false) {
-    menu.hidden = true;
-    pointCard.hidden = true;
-    selectedPoint = null;
-    const key = picker.value;
-    const group = groups[key];
-    const isFlis = group.mapId === flisMapId;
-    supplementOption.hidden = !isFlis;
-    attribution.textContent = isFlis
-      ? (supplement.checked ? "已显示 BWiki 公测图层和星原档案室补充资料。" : "弗利斯以 BWiki 公测图层为主，传送点和常用地标按公测点位补齐。")
-      : "公测候选点，实际出现受刷新和解锁条件影响。底图和地名数据来自 BWiki、星原档案室。";
-    const changedMap = renderedMapId && renderedMapId !== group.mapId;
-    renderedMapId = group.mapId;
-    mapSize = group.mapId === "tc-200000" ? 2048 : 8192;
-    const image = svg("image", { href: `./data/maps/${group.mapId}.webp`, width: mapSize, height: mapSize });
-    if (detailMapId !== group.mapId || !detailLayer) {
-      detailMapId = mapSize === 8192 ? group.mapId : null;
-      detailLayer = svg("g", { "pointer-events": "none" });
-      visibleMapTiles.clear();
-    }
-    const placeNames = [...(mapLabels[group.mapId] ?? []), ...(isFlis && supplement.checked ? previousFlisLabels : [])];
-    labels = placeNames.map(({ name, map: [x, lat], kind, atNode }) => {
-      const fontSize = kind === "region" ? 17 : kind === "anchor" ? 15 : 13;
-      const offset = atNode ? -24 : 0;
-      const label = svg("text", { class: `map-text-label map-${kind}-label`, "font-size": fontSize, y: offset });
-      label.textContent = name;
-      return { label, kind, x, y: mapSize - lat, offset, width: name.length * fontSize + 6, height: fontSize + 5 };
+  for (const marker of crop.markers) {
+    const x = (marker.map[0] - crop.x) * scaleX;
+    const y = (marker.map[1] - crop.y) * scaleY;
+    const radius = marker.labels.length > 1 ? dotRadius + 2 : dotRadius;
+    previewNumberedDot(ctx, x, y, radius, marker.labels.join("/"));
+  }
+  return true;
+}
+
+function previewSchedule(button, crop) {
+  const canvas = button.querySelector("canvas");
+  button.previewRender = () => {
+    if (canvas.dataset.rendered) return;
+    canvas.dataset.rendered = "1";
+    drawMapPreview(canvas, crop, {
+      outputWidth: 340,
+      outputHeight: 217,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      dotRadius: 8,
+    }).then(ok => {
+      if (!ok && button.isConnected) button.remove();
+    }).catch(() => {
+      if (button.isConnected) button.remove();
     });
-    labelLayer.replaceChildren(...labels.map(({ label }) => label));
-    previousLabelScale = undefined;
-    if (areaMap !== group.mapId) {
-      areaMap = group.mapId;
-      const areaPoints = [...(mapExploration[group.mapId] ?? []), ...(isFlis ? previousFlisPoints : [])];
-      const areas = [...new Set(areaPoints.map(p => p.region).filter(Boolean))];
-      areaFilter.replaceChildren(el("option", { value: "", text: "全部探索区域" }),
-        ...areas.map(area => el("option", { value: area, text: area })));
-    }
-    const layers = availableLayers(group.mapId);
-    layerOptions.replaceChildren(...Array.from(layers, ([layer, points]) => {
-      const checkbox = el("input", { type: "checkbox" });
-      checkbox.checked = enabledLayers.has(layer);
-      checkbox.disabled = !points.length;
-      checkbox.addEventListener("change", () => {
-        if (checkbox.checked) enabledLayers.add(layer);
-        else enabledLayers.delete(layer);
-        render(undefined, true);
-      });
-      const count = points.filter(p => completed.has(progressKey(p))).length;
-      return el("label", {}, [checkbox, el("span", { text: layer === "头目" ? "Boss（头目）" : layer }),
-        el("small", { text: points[0]?.landmark ? String(points.length) : `${count} / ${points.length}` })]);
+  };
+}
+
+function renderVisiblePreviews() {
+  if (!pendingPreviews.length) return;
+  const root = byId("detail-content");
+  const bounds = root.getBoundingClientRect();
+  pendingPreviews = pendingPreviews.filter(button => {
+    if (!button.isConnected) return false;
+    const canvas = button.querySelector("canvas");
+    if (canvas?.dataset.rendered) return false;
+    const rect = button.getBoundingClientRect();
+    if (!rect.width || !rect.height) return true;
+    if (rect.bottom < bounds.top - 140 || rect.top > bounds.bottom + 140) return true;
+    button.previewRender?.();
+    return false;
+  });
+}
+
+function activatePreviews(buttons) {
+  pendingPreviews = buttons.filter(button => !button.querySelector("canvas")?.dataset.rendered);
+  if (!previewScrollBound) {
+    byId("detail-content").addEventListener("scroll", renderVisiblePreviews, { passive: true });
+    window.addEventListener("resize", renderVisiblePreviews);
+    previewScrollBound = true;
+  }
+  requestAnimationFrame(renderVisiblePreviews);
+  setTimeout(renderVisiblePreviews, 250);
+}
+
+function openMapPreview({ row, group, crop, trigger }) {
+  const dialog = byId("map-preview-dialog");
+  previewReturnFocus = trigger;
+  byId("map-preview-title").textContent = `${row.name} · ${group.name}`;
+  byId("map-preview-meta").textContent = `${crop.points.length} 个点位`;
+  const source = byId("map-preview-source");
+  if (group.mapId === flisMapId) {
+    source.replaceChildren("底图与点位：", el("a", {
+      href: "https://wiki.biligame.com/ap/弗利斯大地图",
+      target: "_blank",
+      rel: "noreferrer",
+      text: "BWiki 弗利斯大地图 ↗",
     }));
-    const candidates = group === mapLandmarks[group.mapId] ? [] : group.points;
-    const candidateIds = new Set(candidates.map(p => p.id));
-    const visibleLayers = Array.from(layers).flatMap(([layer, points]) => enabledLayers.has(layer) ? points : []);
-    const visiblePoints = visibleLayers.filter(p =>
-      !candidateIds.has(p.id) && (!hideDone.checked || !completed.has(progressKey(p))));
-    entries = [...candidates, ...visiblePoints].map((point, index) => {
-      const marker = svg("g", { class: `capture-marker${point.landmark ? ` landmark-${point.landmark}` : ""}` });
-      const label = svg("text", { y: 4 });
-      label.textContent = point.layer ? explorationSymbols[point.layer] :
-        point.landmark ? (landmarkSymbols[point.category] ?? "◆") : index + 1;
-      const tooltip = svg("title");
-      tooltip.textContent = point.type;
-      const boss = point.layer === "头目";
-      const icon = point.icon ? `./data/maps/icons/${point.icon}.webp` : null;
-      marker.append(tooltip, svg("circle", { r: icon ? 15 : point.landmark ? 9 : 13 }));
-      marker.append(icon ? svg("image", { class: "landmark-icon", href: icon,
-        x: -16, y: -16, width: 32, height: 32 }) : label);
-      if (icon) marker.classList.add("has-landmark-icon");
-      const button = el("button", { type: "button", "aria-pressed": "false" }, [
-        el("strong", { cls: "map-place-name" }, [
-          ...(icon ? [el("img", { src: icon, alt: "" })] : []),
-          ...(boss ? [el("span", { cls: "map-boss-symbol", "aria-hidden": "true", text: explorationSymbols.头目 })] : []),
-          el("span", { text: point.landmark || point.layer ? point.type : `${index + 1}. ${point.type}` }),
-        ]),
-        el("small", { text: mapPositionText(point) }),
-        ...(point.appearance ? [el("small", { text: point.appearance })] : []),
-      ]);
-      const entry = { marker, button, point, number: index + 1, x: point.map[0], y: mapSize - point.map[1] };
-      if (boss) marker.classList.add("boss-marker");
-      if (point.layer) {
-        marker.classList.add("exploration-marker");
-        marker.addEventListener("contextmenu", event => contextMenu(event, point));
-        button.addEventListener("contextmenu", event => contextMenu(event, point));
-        if (completed.has(progressKey(point))) {
-          marker.classList.add("map-completed");
-          button.classList.add("map-completed");
-        }
-      }
-      marker.addEventListener("click", () => select(entry));
-      button.addEventListener("click", () => select(entry));
-      return entry;
-    });
-    map.replaceChildren(image, detailLayer, ...entries.filter(entry => entry.point.landmark).map(entry => entry.marker),
-      ...entries.filter(entry => !entry.point.landmark && entry.point.layer !== "头目").map(entry => entry.marker),
-      ...entries.filter(entry => entry.point.layer === "头目").map(entry => entry.marker), labelLayer);
-    list.replaceChildren(...entries.map(entry => el("li", {}, [entry.button])));
-    const target = entries.find(entry => entry.point.id === pointId);
-    if (keepView && view) redraw();
-    else fitMap();
-    if (target) select(target, !keepView, false);
-    if (changedMap) enterView(map, { opacity: .6, duration: motionSwap });
+  } else {
+    source.textContent = "底图与点位：内置地图数据";
   }
-  function fitMap() {
-    cancelAnimationFrame(panFrame);
-    const candidates = entries.filter(entry => !entry.point.landmark && !entry.point.layer);
-    if (candidates.length) frame(candidates);
-    else {
-      view = [0, 0, mapSize, mapSize];
-      redraw();
-    }
-  }
-  function choosePet(id) {
-    selectedPet = kiboById.get(id) ?? null;
-    const currentMapId = groups[picker.value]?.mapId;
-    const results = capturePoints[id] ?? {};
-    groups = selectedPet && Object.keys(results).length ? results : mapLandmarks;
-    const nearby = Object.keys(groups).find(key => groups[key].mapId === currentMapId);
-    setMapOptions(nearby ?? Object.keys(groups)[0]);
-    status.textContent = selectedPet
-      ? Object.keys(results).length ? `${selectedPet.name} · ${Object.values(results).reduce((count, group) => count + group.points.length, 0)} 个候选点` : `${selectedPet.name}暂无已收录的野外点位`
-      : "在图层中筛选 Boss、传送点和探索标记";
-    render();
-  }
-  function searchPets() {
-    const query = search.value.trim().toLowerCase();
-    const found = query ? rows.filter(row => row.name.toLowerCase().includes(query) ||
-      row.number.toLowerCase() === query.replace(/^no\.\s*/i, "") || row.id === query) : [];
-    found.sort((a, b) => Number(b.name === query) - Number(a.name === query));
-    matches.replaceChildren(...found.map(row => el("option", { value: row.id, text: row.name })));
-    matches.hidden = found.length < 2;
-    choosePet(found[0]?.id);
-    if (query && !found.length) status.textContent = "没有找到匹配的奇波";
-  }
-  function zoom(factor, pointer) {
-    cancelAnimationFrame(panFrame);
-    const [x, y, width, height] = view;
-    const next = Math.min(12000, Math.max(125, width * factor));
-    const nextHeight = height * next / width;
-    const ratioX = pointer ? (pointer.x - x) / width : 0.5;
-    const ratioY = pointer ? (pointer.y - y) / height : 0.5;
-    view = [x + (width - next) * ratioX, y + (height - nextHeight) * ratioY, next, nextHeight];
-    redraw();
-  }
-  close.addEventListener("click", () => dialog.close());
-  layersToggle.addEventListener("click", () => {
-    layerPanel.inert = !layerPanel.inert;
-    layersToggle.setAttribute("aria-expanded", String(!layerPanel.inert));
-  });
-  areaFilter.addEventListener("change", () => render(undefined, true));
-  hideDone.addEventListener("change", () => render(undefined, true));
-  supplement.addEventListener("change", () => render(undefined, true));
-  dialog.addEventListener("pointerdown", event => {
-    if (!menu.contains(event.target)) menu.hidden = true;
-  });
-  dialog.addEventListener("cancel", event => {
-    if (!menu.hidden) {
-      menu.hidden = true;
-      event.preventDefault();
-    }
-  });
-  listToggle.addEventListener("click", () => {
-    list.inert = !list.inert;
-    layout.classList.toggle("map-list-collapsed", list.inert);
-    listToggle.setAttribute("aria-expanded", String(!list.inert));
-    listToggle.textContent = list.inert ? "展开列表" : "收起列表";
-  });
-  if (standaloneMap) dialog.addEventListener("cancel", event => event.preventDefault());
-  picker.addEventListener("change", () => render());
-  fit.addEventListener("click", fitMap);
-  search.addEventListener("input", searchPets);
-  matches.addEventListener("change", () => choosePet(matches.value));
-  plus.addEventListener("click", () => zoom(0.75));
-  minus.addEventListener("click", () => zoom(1.33));
-  map.addEventListener("wheel", event => {
-    event.preventDefault();
-    const pointer = map.createSVGPoint();
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
-    zoom(event.deltaY < 0 ? 0.8 : 1.25, pointer.matrixTransform(map.getScreenCTM().inverse()));
-  }, { passive: false });
-  map.addEventListener("pointerdown", event => {
-    if (event.button !== 0 || event.target.closest(".capture-marker")) return;
-    cancelAnimationFrame(panFrame);
-    map.setPointerCapture(event.pointerId);
-    drag = [event.clientX, event.clientY, view[0], view[1]];
-  });
-  map.addEventListener("pointermove", event => {
-    if (!drag) return;
-    const units = Math.max(view[2] / map.clientWidth, view[3] / map.clientHeight);
-    view[0] = drag[2] - (event.clientX - drag[0]) * units;
-    view[1] = drag[3] - (event.clientY - drag[1]) * units;
-    redraw();
-  });
-  map.addEventListener("lostpointercapture", () => { drag = null; });
-  const observer = new ResizeObserver(redraw);
-  dialog.addEventListener("close", () => {
-    cancelAnimationFrame(panFrame);
-    entrances.get(map)?.cancel();
-    observer.disconnect();
-    dialog.remove();
-  }, { once: true });
-  document.body.append(dialog);
-  openDialog(dialog);
-  if (worldMap) searchPets();
-  else render(initialPoint);
-  window.mygo.call("MapProgress.Load").then(ids => {
-    completed = new Set(ids ?? []);
-    if (dialog.open) render(selectedPoint?.point.id, true);
-  }).catch(console.error);
-  observer.observe(map);
+  if (!dialog.open) dialog.showModal();
+  drawMapPreview(byId("map-preview-canvas"), crop, {
+    outputWidth: 1020,
+    outputHeight: 650,
+    dpr: Math.min(window.devicePixelRatio || 1, 2),
+    dotRadius: 12,
+    showLabel: true,
+  }).catch(() => {});
 }
 
 function petCall(method, ...args) {
@@ -1045,9 +925,13 @@ function setPage(name, focus = false) {
   } catch {
     // The page still switches without browser storage.
   }
-  if (page === "pets") {
+  if (page === "pets" || page === "catalog") {
     refreshPets({ silent: true });
     if (petsLive && !liveTimer) liveTimer = setInterval(syncPets, 2000);
+    if (page === "catalog" && catalogDirty) {
+      catalogDirty = false;
+      renderResults();
+    }
   } else {
     clearInterval(liveTimer);
     liveTimer = 0;
@@ -1231,14 +1115,14 @@ function setPetsLive(on, { persist = true } = {}) {
     }
   }
   clearInterval(liveTimer);
-  if (petsLive && page === "pets") {
+  if (petsLive && (page === "pets" || page === "catalog")) {
     liveTimer = setInterval(syncPets, 2000);
     syncPets();
   }
 }
 
 async function syncPets() {
-  if (!petsLive || page !== "pets" || !hasPetBridge() || petBusy) return;
+  if (!petsLive || (page !== "pets" && page !== "catalog") || !hasPetBridge() || petBusy) return;
   if (document.visibilityState === "hidden") return;
   try {
     const stat = await petCall("Current");
@@ -1260,6 +1144,20 @@ async function refreshPets({ silent = false } = {}) {
       const stat = await petCall("Current");
       petPath = stat?.path || petPath;
       if (!petPath) {
+        const hadScope = catalogScopeAvailable;
+        catalogScopeAvailable = false;
+        catalogStatus = new Map();
+        catalogStatusReady = true;
+        catalogScope = "all";
+        updateCatalogScope();
+        if (hadScope) {
+          if (page === "catalog") {
+            catalogDirty = false;
+            renderResults();
+          } else {
+            catalogDirty = true;
+          }
+        }
         renderPetsEmpty();
         return;
       }
@@ -1275,6 +1173,20 @@ async function refreshPets({ silent = false } = {}) {
       return;
     }
     petRows = [];
+    const hadScope = catalogScopeAvailable;
+    catalogScopeAvailable = false;
+    catalogStatus = new Map();
+    catalogStatusReady = true;
+    catalogScope = "all";
+    updateCatalogScope();
+    if (hadScope) {
+      if (page === "catalog") {
+        catalogDirty = false;
+        renderResults();
+      } else {
+        catalogDirty = true;
+      }
+    }
     byId("pets-filter-open").disabled = true;
     byId("pets-count").textContent = "未读取数据";
     byId("pets-cards").replaceChildren(petNotice("无法读取奇波数据", String(error?.message ?? error), true));
@@ -1391,6 +1303,7 @@ function applyPetSnapshot(snapshot) {
   byId("pets-filter-open").disabled = petRows.length === 0;
   updatePetFilters();
   renderPets();
+  applyPetCatalog(data);
 }
 
 function updatePetFilters() {
@@ -1707,6 +1620,7 @@ function renderPetCard(row) {
   const assignment = petAssignment(row);
   const houseName = pet.box_name?.trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
   const houseLabel = houseName.replace(/^奇波小屋\s*(\d+)\s*号?$/, "$1号");
+  const tags = petFlags(pet).filter(flag => flag !== "锁定");
   const card = el("button", {
     type: "button", cls: "pet-card", "aria-pressed": String(pet.guid === selectedGuid),
     "data-element": species?.facets.元素[0] ?? "",
@@ -1720,17 +1634,22 @@ function renderPetCard(row) {
       cls: "pet-assignment", "data-assignment": assignment.kind,
       title: assignment.location || row.building || "派驻建筑未知", text: assignment.label,
     })] : []),
-    el("span", { cls: "pet-name", text: pet.name }),
+    el("span", { cls: "pet-name-row" }, [
+      el("strong", { cls: "pet-name", text: pet.name, title: pet.name }),
+      ...(pet.is_lock ? [el("span", {
+        cls: "pet-lock", role: "img", "aria-label": "已锁定", title: "已锁定",
+      })] : []),
+    ]),
     el("span", { cls: "pet-meta", text: `Lv. ${pet.lv} · ${species ? `No. ${species.number}` : `ID ${pet.pet_id}`}` }),
-    el("span", { cls: "pet-foot" }, [
+    el("span", { cls: "pet-rating" }, [
       el("b", { cls: "pet-grade" }, [
         ...(row.gradeName ? [el("span", { cls: "pet-letter", "data-grade": row.gradeName, text: row.gradeName })] : []),
         el("span", { text: pet.grade ? pet.grade.toLocaleString("zh-CN") : "—" }),
       ]),
-      ...(pet.rank || petFlags(pet).length ? [el("span", { cls: "pet-tags" }, [
-        ...(pet.rank ? [el("span", { cls: "pet-rank", "data-rank": String(pet.rank), text: `${pet.rank} 阶` })] : []),
-        ...petFlags(pet).map(flag => el("span", { cls: "pet-flag", text: flag })),
-      ])] : []),
+    ]),
+    el("span", { cls: "pet-tags" }, [
+      ...(pet.rank ? [el("span", { cls: "pet-rank", "data-rank": String(pet.rank), text: `${pet.rank} 阶` })] : []),
+      ...tags.map(flag => el("span", { cls: "pet-flag", text: flag })),
     ]),
   ]);
   card.addEventListener("click", () => {
@@ -1883,14 +1802,6 @@ function renderPetDetail(row, { resetSections = false } = {}) {
     });
     actions.append(speciesButton);
   }
-  const maps = Object.entries(capturePoints[pet.pet_id] ?? {});
-  if (maps.length) {
-    const mapButton = el("button", { type: "button", cls: "quiet", text: "查看捕捉点位" });
-    mapButton.addEventListener("click", () => {
-      showCaptureMap(species?.name ?? pet.name, capturePoints[pet.pet_id], maps[0][0]);
-    });
-    actions.append(mapButton);
-  }
   host.replaceChildren(
     el("header", { cls: "pet-hero", "data-element": facets.元素?.[0] ?? "" }, [
       el("div", { cls: "pet-hero-copy" }, [
@@ -2009,20 +1920,31 @@ function renderEvolutionChain(speciesId, { compact = false } = {}) {
 }
 
 function showDetails(row) {
+  const previewButtons = [];
   const pointGroups = Object.entries(capturePoints[row.id] ?? {}).map(([map, group]) => {
     const visibleCount = 6;
-    const pointItems = group.points.map((point, index) => {
-      const button = el("button", { type: "button", cls: "capture-point-card" }, [
+    const pointItems = group.points.map((point, index) => el("li", {}, [
+      el("div", { cls: "capture-point-card is-static" }, [
         el("span", { cls: "capture-point-head" }, [
           el("span", { cls: "capture-point-index", text: String(index + 1) }),
           el("span", { cls: "capture-point-pos", text: mapPositionText(point) }),
         ]),
         ...(["可捕捉奇波", row.name].includes(point.type) ? [] : [el("small", { cls: "muted", text: point.type })]),
         ...(point.appearance ? [el("small", { cls: "muted", text: point.appearance })] : []),
-      ]);
-      button.addEventListener("click", () => showCaptureMap(row.name, capturePoints[row.id], map, point.id));
-      return el("li", {}, [button]);
-    });
+      ]),
+    ]));
+    const clusterPreviews = clusterPreviewPoints(group.points).map(cluster => {
+      const crop = previewCropForPoints(group.mapId, cluster);
+      if (!crop) return null;
+      const trigger = el("button", {
+        type: "button", cls: "region-preview",
+        "aria-label": `${row.name} · ${group.name} · ${cluster.length} 个点位局部地图`,
+      }, [el("canvas", { cls: "capture-preview-canvas", width: "340", height: "217" })]);
+      trigger.addEventListener("click", () => openMapPreview({ row, group, crop, trigger }));
+      previewSchedule(trigger, crop);
+      previewButtons.push(trigger);
+      return trigger;
+    }).filter(Boolean);
     const additionalItems = pointItems.slice(visibleCount);
     const listId = `capture-list-${map}`;
     const more = el("button", { type: "button", cls: "quiet capture-more",
@@ -2033,17 +1955,16 @@ function showDetails(row) {
       more.setAttribute("aria-expanded", String(expanded));
       more.textContent = expanded ? "收起点位" : `展开其余 ${additionalItems.length} 个点位`;
       for (const item of additionalItems) item.hidden = !expanded;
+      if (expanded) requestAnimationFrame(renderVisiblePreviews);
     });
-    const showAll = el("button", { type: "button", cls: "outline capture-show-all", text: "在地图查看全部" });
-    showAll.addEventListener("click", () => showCaptureMap(row.name, capturePoints[row.id], map, null));
     return el("section", { cls: "region" }, [
       el("div", { cls: "region-line" }, [
         el("div", { cls: "capture-region-name" }, [
           el("strong", { text: group.name }),
           el("small", { cls: "muted", text: `${group.points.length} 个点位` }),
         ]),
-        showAll,
       ]),
+      ...(clusterPreviews.length ? [el("div", { cls: "region-previews" }, clusterPreviews)] : []),
       el("ol", { cls: "capture-point-list", id: listId }, pointItems),
       ...(additionalItems.length ? [more] : []),
     ]);
@@ -2086,7 +2007,7 @@ function showDetails(row) {
       ]),
       ...(pointGroups.length ? [el("section", { cls: "detail-section", id: "capture-points" }, [
         el("h3", { text: "捕捉点位" }),
-        el("p", { cls: "muted detail-note", text: "公测地图候选点，点击任意点位可在地图中定位。" }),
+        el("p", { cls: "muted detail-note", text: "公测地图候选点，坐标为候选记录，实际出现受刷新和解锁条件影响。" }),
         ...pointGroups,
       ])] : []),
       ...(strength ? [strength] : []),
@@ -2102,6 +2023,7 @@ function showDetails(row) {
   );
   openDialog(byId("detail-dialog"));
   byId("detail-content").scrollTop = 0;
+  activatePreviews(previewButtons);
 }
 
 function updateSort() {
@@ -2138,6 +2060,13 @@ function bindEvents() {
   for (const button of byId("view-tabs").querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => setPage(button.dataset.view));
   }
+  for (const button of byId("catalog-scope").querySelectorAll("button[data-scope]")) {
+    button.addEventListener("click", () => setCatalogScope(button.dataset.scope));
+  }
+  byId("catalog-unlock-import").addEventListener("click", () => {
+    setPage("pets");
+    openPetSettings();
+  });
   new ResizeObserver(() => syncTabIndicator(true)).observe(byId("view-tabs"));
   byId("pets-query").addEventListener("input", () => {
     clearTimeout(petQueryTimer);
@@ -2221,12 +2150,15 @@ function bindEvents() {
     byId("pets-settings-open").focus();
   });
   window.addEventListener("focus", () => {
-    if (page === "pets" && petPath) refreshPets({ silent: true });
+    if ((page === "pets" || page === "catalog") && petPath) refreshPets({ silent: true });
   });
-  byId("open-world-map").addEventListener("click", () => showCaptureMap("世界地图", mapLandmarks, null, null, true));
   for (const button of document.querySelectorAll("dialog .close")) {
     button.addEventListener("click", () => button.closest("dialog").close());
   }
+  byId("map-preview-dialog").addEventListener("close", () => {
+    previewReturnFocus?.focus();
+    previewReturnFocus = null;
+  });
   const iconDialog = byId("icon-dialog");
   const iconForm = byId("icon-form");
   const iconError = byId("icon-error");
@@ -2351,8 +2283,8 @@ async function start() {
     style.setProperty("--gallery-duration", `${motion.galleryDuration}ms`);
   }
   await restoreIcon();
-  const [catalog, recommendations, points, landmarks, exploration, labels, flis, evolutions] = await Promise.all(
-    ["catalog", "recommendations", "capture-points", "map-landmarks", "map-exploration", "map-labels", "bwiki-flis", "evolutions"].map(async name => {
+  const [catalog, recommendations, points, landmarks, flis, evolutions] = await Promise.all(
+    ["catalog", "recommendations", "capture-points", "map-landmarks", "bwiki-flis", "evolutions"].map(async name => {
       const response = await fetch(`./data/${name}.json`);
       if (!response.ok) throw new Error(`无法读取本地资料：${name}`);
       return response.json();
@@ -2369,36 +2301,13 @@ async function start() {
     for (const node of chain) evolutionById.set(String(node.id), chain);
   }
   const flisLandmarks = mergeFlisLandmarks(flis.landmarks, landmarks[flisMapId].points);
-  const flisPointIds = new Set([...flisLandmarks, ...flis.exploration].map(p => p.id));
-  previousFlisPoints = [...landmarks[flisMapId].points, ...exploration[flisMapId]]
-    .filter(p => !flisPointIds.has(p.id));
-  const navigationLabels = flisLandmarks
-    .filter(p => p.landmark === "teleport" && p.type !== "传送点")
-    .map(p => ({ name: landmarkName(p), map: p.map, kind: "local", atNode: true }));
-  const flisLabels = new Map(flis.labels.map(label => [label.name, label]));
-  for (const label of navigationLabels) {
-    if (flisLabels.get(label.name)?.kind !== "region") flisLabels.set(label.name, label);
-  }
-  const flisNameSet = new Set(flisLabels.keys());
-  previousFlisLabels = labels[flisMapId].filter(label => !flisNameSet.has(label.name));
   landmarks[flisMapId].points = flisLandmarks;
-  exploration[flisMapId] = flis.exploration;
-  labels[flisMapId] = [...flisLabels.values()];
   for (const id of new Set([...Object.keys(points), ...Object.keys(flis.captures)])) {
     const otherMaps = Object.fromEntries(Object.entries(points[id] ?? {}).filter(([, group]) => group.mapId !== flisMapId));
     points[id] = { ...otherMaps, ...flis.captures[id] };
   }
   capturePoints = points;
   mapLandmarks = landmarks;
-  mapExploration = exploration;
-  mapLabels = labels;
-  if (standaloneMap) {
-    document.title = "奇波地图";
-    document.querySelector("body > header").hidden = true;
-    document.querySelector("body > main").hidden = true;
-    showCaptureMap("世界地图", mapLandmarks, null, null, true);
-    return;
-  }
   ratings = recommendations.ratings;
   teams = recommendations.teams;
   options = new Map(facets.map(name => [
@@ -2406,6 +2315,7 @@ async function start() {
   ]));
   setOptions(byId("sort"), [...sorts.keys()]);
   bindEvents();
+  updateCatalogScope();
   renderFilters();
   updateSort();
   renderCounter();

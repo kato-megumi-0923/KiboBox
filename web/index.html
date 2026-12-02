@@ -14,7 +14,6 @@
       <button type="button" data-view="pets" aria-pressed="true">我的奇波</button>
       <button type="button" data-view="catalog" aria-pressed="false">图鉴</button>
       <button type="button" data-view="counter" aria-pressed="false">属性克制</button>
-      <button type="button" class="tab-map" id="open-world-map">世界地图 <span aria-hidden="true">↗</span></button>
     </nav>
     <div class="header-actions">
       <button type="button" class="quiet" id="configure-icon">程序图标</button>
@@ -46,7 +45,14 @@
       </section>
       <section aria-labelledby="results-title">
         <div class="result-bar">
-          <div class="result-title"><h2 id="results-title">奇波一览</h2><span id="result-count" role="status">载入中</span></div>
+          <div class="result-head">
+            <div class="result-title"><h2 id="results-title">奇波一览</h2><span id="result-count" role="status">载入中</span></div>
+            <div class="views catalog-scope" id="catalog-scope" role="group" aria-label="图鉴解锁范围" hidden>
+              <button type="button" data-scope="all" aria-pressed="true">全部 <small class="scope-count">—</small></button>
+              <button type="button" data-scope="unlocked" aria-pressed="false" disabled>已开 <small class="scope-count">—</small></button>
+              <button type="button" data-scope="locked" aria-pressed="false" disabled>未开 <small class="scope-count">—</small></button>
+            </div>
+          </div>
           <div class="result-tools">
             <label class="sr-only" for="strength-sort">强度排序口径</label>
             <select id="strength-sort">
@@ -66,6 +72,7 @@
             </div>
           </div>
         </div>
+        <p class="catalog-unlock-hint" id="catalog-unlock-hint" hidden>导入含图鉴记录的奇波 JSON 后，可查看已开和未开。<button type="button" class="link-button" id="catalog-unlock-import">去导入</button></p>
         <div id="results"></div>
       </section>
     </div>
@@ -226,6 +233,17 @@
         <button type="submit" class="primary" id="save-icon">应用图标</button>
       </footer>
     </form>
+  </dialog>
+  <dialog id="map-preview-dialog" class="map-preview-dialog" aria-labelledby="map-preview-title">
+    <header class="preview-heading">
+      <div>
+        <h2 id="map-preview-title"></h2>
+        <p id="map-preview-meta" class="muted"></p>
+      </div>
+      <button type="button" class="close" aria-label="关闭大图">×</button>
+    </header>
+    <div class="preview-canvas-wrap"><canvas id="map-preview-canvas"></canvas></div>
+    <footer class="preview-source muted" id="map-preview-source"></footer>
   </dialog>
   <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-title">
     <header class="detail-toolbar">

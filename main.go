@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"embed"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -26,63 +25,6 @@ type filterSetting struct {
 }
 
 type IconSettings struct{}
-
-type MapProgress struct{}
-
-func (MapProgress) Load() ([]string, error) {
-	dir, err := mapProgressDir()
-	if err != nil {
-		return nil, err
-	}
-	files, err := os.ReadDir(dir)
-	completed := []string{}
-	if os.IsNotExist(err) {
-		return completed, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, file := range files {
-		if file.IsDir() || !strings.HasSuffix(file.Name(), ".done") {
-			continue
-		}
-		id, err := base64.RawURLEncoding.DecodeString(strings.TrimSuffix(file.Name(), ".done"))
-		if err == nil {
-			completed = append(completed, string(id))
-		}
-	}
-	return completed, nil
-}
-
-func (MapProgress) Set(id string, completed bool) error {
-	if id == "" || len(id) > 120 {
-		return fmt.Errorf("无效的地图点位")
-	}
-	dir, err := mapProgressDir()
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(dir, base64.RawURLEncoding.EncodeToString([]byte(id))+".done")
-	if !completed {
-		err := os.Remove(path)
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, nil, 0600)
-}
-
-func mapProgressDir() (string, error) {
-	local := os.Getenv("LOCALAPPDATA")
-	if local == "" {
-		return "", fmt.Errorf("无法找到本机数据目录")
-	}
-	return filepath.Join(local, "KiboSelector", "map-progress"), nil
-}
 
 func (IconSettings) Apply(ctx context.Context, variant string) error {
 	var asset string
@@ -155,22 +97,17 @@ func main() {
 	mygo.SetFrontend(site)
 	mygo.App.SetName("星原奇波")
 	mygo.Bind(IconSettings{})
-	mygo.Bind(MapProgress{})
 	mygo.Bind(PetLibrary{})
 	mygo.App.WhenReady(func() {
-		title, pageURL, stateKey := "星原奇波", "/", "catalog"
-		if strings.EqualFold(filepath.Base(os.Args[0]), "KiboMap.exe") {
-			title, pageURL, stateKey = "奇波地图", "/?standalone=map", "map"
-		}
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:           title,
+			Title:           "星原奇波",
 			Width:           1260,
 			Height:          900,
 			MinWidth:        700,
 			MinHeight:       560,
-			StateKey:        stateKey,
+			StateKey:        "catalog",
 			BackgroundColor: "#f4f4f6",
-			URL:             pageURL,
+			URL:             "/",
 			Page:            mygo.PageOptions{PreloadScript: preload()},
 		})
 	})
