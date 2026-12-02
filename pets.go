@@ -13,9 +13,7 @@ import (
 
 const petFileLimit = 48 << 20
 
-// PetLibrary reads the pet export written by AzurLuaModLoader's
-// home.inventory mod. The chosen path is remembered between runs; nothing
-// about the export location is baked into the app.
+// PetLibrary reads a user-selected local JSON file and remembers its path.
 type PetLibrary struct{}
 
 type petSourceConfig struct {
@@ -120,7 +118,7 @@ func (PetLibrary) Choose(ctx context.Context) (string, error) {
 		Parent:      mygo.CallerWindow(ctx),
 		Title:       "选择奇波数据",
 		ButtonLabel: "读取",
-		Message:     "选择 AzurLuaModLoader 导出的 pets.json",
+		Message:     "选择要导入的奇波 JSON 文件",
 		DefaultPath: current,
 		Filters:     []mygo.FileFilter{{Name: "奇波数据", Extensions: []string{"json"}}},
 	})
@@ -174,7 +172,7 @@ func (PetLibrary) Load(path string) (PetSnapshot, error) {
 		return PetSnapshot{}, fmt.Errorf("不是有效的 JSON：%w", err)
 	}
 	if len(payload.Pets) == 0 {
-		return PetSnapshot{}, fmt.Errorf("文件里没有奇波记录，请选择 home.inventory 导出的 pets.json")
+		return PetSnapshot{}, fmt.Errorf("文件里没有奇波记录，请选择包含奇波数据的 JSON 文件")
 	}
 	total := payload.TotalPets
 	if total <= 0 {

@@ -1087,7 +1087,7 @@ function renderPetsEmpty() {
   byId("pets-source").textContent = "";
   byId("pets-cards").replaceChildren(petNotice(
     "读取你的奇波仓库",
-    "数据来自 AzurLuaModLoader 的 home.inventory 模组导出的 pets.json。选择一次后会记住路径，游戏里重新导出后点「刷新」即可更新。",
+    "选择本地奇波 JSON 文件后，软件会记住路径。文件更新后可点击「刷新」。",
     true,
   ));
   updatePetDetailVisibility(false);
