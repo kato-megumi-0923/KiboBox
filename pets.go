@@ -1,0 +1,202 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo"
+)
+
+const petFileLimit = 48 << 20
+
+// PetLibrary reads the pet export written by AzurLuaModLoader's
+// home.inventory mod. The chosen path is remembered between runs; nothing
+// about the export location is baked into the app.
+type PetLibrary struct{}
+
+type petSourceConfig struct {
+	Path string `json:"path"`
+}
+
+// PetSourceStat describes the remembered export without reading it.
+type PetSourceStat struct {
+	Path     string `json:"path"`
+	Exists   bool   `json:"exists"`
+	Modified int64  `json:"modified"`
+	Size     int64  `json:"size"`
+}
+
+// PetSnapshot is the export as written, plus the file metadata the page
+// needs to decide whether to refresh. Data keeps every field of the file.
+type PetSnapshot struct {
+	Path     string          `json:"path"`
+	Modified int64           `json:"modified"`
+	Total    int             `json:"total"`
+	Unique   int             `json:"unique"`
+	Data     json.RawMessage `json:"data"`
+}
+
+func petSourceFile() (string, error) {
+	local := os.Getenv("LOCALAPPDATA")
+	if local == "" {
+		return "", fmt.Errorf("无法找到本机数据目录")
+	}
+	return filepath.Join(local, "KiboSelector", "pets-source.json"), nil
+}
+
+func readPetConfig() (string, error) {
+	path, err := petSourceFile()
+	if err != nil {
+		return "", err
+	}
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var config petSourceConfig
+	if json.Unmarshal(raw, &config) != nil {
+		return "", nil
+	}
+	return strings.TrimSpace(config.Path), nil
+}
+
+func writePetConfig(path string) error {
+	file, err := petSourceFile()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		return err
+	}
+	payload, err := json.Marshal(petSourceConfig{Path: path})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, payload, 0600)
+}
+
+func statPetFile(path string) (PetSourceStat, error) {
+	stat := PetSourceStat{Path: path}
+	if path == "" {
+		return stat, nil
+	}
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return stat, nil
+	}
+	if err != nil {
+		return stat, err
+	}
+	stat.Exists = true
+	stat.Modified = info.ModTime().UnixMilli()
+	stat.Size = info.Size()
+	return stat, nil
+}
+
+// Current reports the remembered export path and whether it still exists.
+func (PetLibrary) Current() (PetSourceStat, error) {
+	path, err := readPetConfig()
+	if err != nil {
+		return PetSourceStat{}, err
+	}
+	return statPetFile(path)
+}
+
+// Choose asks for the export file and remembers the answer. It returns ""
+// when the dialog is dismissed.
+func (PetLibrary) Choose(ctx context.Context) (string, error) {
+	current, err := readPetConfig()
+	if err != nil {
+		return "", err
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:      mygo.CallerWindow(ctx),
+		Title:       "选择奇波数据",
+		ButtonLabel: "读取",
+		Message:     "选择 AzurLuaModLoader 导出的 pets.json",
+		DefaultPath: current,
+		Filters:     []mygo.FileFilter{{Name: "奇波数据", Extensions: []string{"json"}}},
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(paths) == 0 {
+		return "", nil
+	}
+	chosen := paths[0]
+	if err := writePetConfig(chosen); err != nil {
+		return chosen, fmt.Errorf("已选择，但无法保存路径：%w", err)
+	}
+	return chosen, nil
+}
+
+// Load reads the export and returns it unchanged. An empty path means the
+// remembered one.
+func (PetLibrary) Load(path string) (PetSnapshot, error) {
+	if strings.TrimSpace(path) == "" {
+		saved, err := readPetConfig()
+		if err != nil {
+			return PetSnapshot{}, err
+		}
+		path = saved
+	}
+	if path == "" {
+		return PetSnapshot{}, fmt.Errorf("还没有选择奇波数据文件")
+	}
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return PetSnapshot{}, fmt.Errorf("找不到文件：%s", path)
+	}
+	if err != nil {
+		return PetSnapshot{}, err
+	}
+	if info.Size() > petFileLimit {
+		return PetSnapshot{}, fmt.Errorf("文件过大，可能不是奇波数据：%s", filepath.Base(path))
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return PetSnapshot{}, err
+	}
+	var payload struct {
+		Schema    int               `json:"schema"`
+		TotalPets int               `json:"total_pets"`
+		Unique    int               `json:"unique_species"`
+		Pets      []json.RawMessage `json:"pets"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return PetSnapshot{}, fmt.Errorf("不是有效的 JSON：%w", err)
+	}
+	if len(payload.Pets) == 0 {
+		return PetSnapshot{}, fmt.Errorf("文件里没有奇波记录，请选择 home.inventory 导出的 pets.json")
+	}
+	total := payload.TotalPets
+	if total <= 0 {
+		total = len(payload.Pets)
+	}
+	return PetSnapshot{
+		Path:     path,
+		Modified: info.ModTime().UnixMilli(),
+		Total:    total,
+		Unique:   payload.Unique,
+		Data:     json.RawMessage(raw),
+	}, nil
+}
+
+// Forget drops the remembered path.
+func (PetLibrary) Forget() error {
+	file, err := petSourceFile()
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}

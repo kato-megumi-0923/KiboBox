@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>星原奇波</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="top shell">
+    <div class="brand"><img id="brand-icon" class="brand-mark" src="./icons/brand.png" alt=""><span>星原奇波</span></div>
+    <nav class="tabs" id="view-tabs" aria-label="功能">
+      <button type="button" data-view="pets" aria-pressed="true">我的奇波</button>
+      <button type="button" data-view="catalog" aria-pressed="false">图鉴</button>
+      <button type="button" data-view="counter" aria-pressed="false">属性克制</button>
+      <button type="button" class="tab-map" id="open-world-map">世界地图 <span aria-hidden="true">↗</span></button>
+    </nav>
+    <div class="header-actions">
+      <button type="button" class="quiet" id="configure-icon">程序图标</button>
+      <a class="source" href="https://promilia.wiki/pet" target="_blank" rel="noreferrer">资料来源 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="shell">
+    <div id="view-catalog" hidden>
+      <section class="hero" aria-labelledby="title">
+        <div class="hero-copy">
+          <p>蓝色星原：旅谣</p>
+          <h1 id="title">奇波图鉴</h1>
+          <div class="hero-version" id="version"></div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <i class="orbit orbit-one"></i><i class="orbit orbit-two"></i>
+          <span class="sparkle sparkle-one">✧</span><span class="sparkle sparkle-two">✦</span>
+          <span class="sparkle sparkle-three">·</span>
+          <img class="hero-ray" src="./data/art/500068.png" alt="">
+          <img class="hero-fox" src="./data/art/500258.png" alt="">
+        </div>
+      </section>
+      <section class="filters" aria-label="图鉴筛选">
+        <div class="filter-bar">
+          <div class="filter-items" id="filter-items"></div>
+          <div class="filter-tools">
+            <button type="button" class="quiet search-toggle" id="search-toggle" aria-expanded="false" aria-controls="search-panel" title="搜索奇波"><span class="search-icon" aria-hidden="true"></span><span id="search-label">搜索</span></button>
+            <button type="button" class="quiet" id="reset">重置</button>
+            <button type="button" class="outline" id="configure"><span aria-hidden="true">☷</span> 配置筛选</button>
+          </div>
+        </div>
+        <div id="search-panel" class="search-panel" inert>
+          <div class="search-panel-body">
+            <label class="search"><span class="search-icon" aria-hidden="true"></span>
+              <input id="query" type="search" aria-label="搜索奇波" placeholder="搜索名称、编号、种族或工种" autocomplete="off">
+            </label>
+          </div>
+        </div>
+      </section>
+      <section aria-labelledby="results-title">
+        <div class="result-bar">
+          <div class="result-title"><h2 id="results-title">奇波一览</h2><span id="result-count" role="status">载入中</span></div>
+          <div class="result-tools">
+            <label class="sr-only" for="strength-sort">强度排序口径</label>
+            <select id="strength-sort">
+              <option value="all">强度优先</option>
+              <option value="coop">协战优先</option>
+              <option value="duel">奇波对决优先</option>
+              <option value="off">仅按所选排序</option>
+            </select>
+            <label class="sr-only" for="sort">排序字段</label>
+            <select id="sort"></select>
+            <label class="sr-only" for="scope">排序范围</label>
+            <select id="scope" hidden></select>
+            <button type="button" class="outline direction" id="direction" aria-label="升序排列">↑</button>
+            <div class="views" role="group" aria-label="显示方式">
+              <button type="button" id="grid-view" aria-pressed="true">卡片</button>
+              <button type="button" id="table-view" aria-pressed="false">列表</button>
+            </div>
+          </div>
+        </div>
+        <div id="results"></div>
+      </section>
+    </div>
+    <section id="view-pets" class="pets-view" aria-labelledby="pets-title">
+      <div class="pets-heading">
+        <div class="pets-title">
+          <h2 id="pets-title">我的奇波</h2>
+          <span id="pets-count" role="status">未读取数据</span>
+        </div>
+        <div class="pets-tools">
+          <label class="search pets-search"><span class="search-icon" aria-hidden="true"></span>
+            <input id="pets-query" type="search" aria-label="搜索我的奇波" placeholder="搜索名称、编号、种族或词条" autocomplete="off">
+          </label>
+          <select id="pets-element" aria-label="元素"><option value="">全部元素</option></select>
+          <select id="pets-box" aria-label="小屋"><option value="">全部小屋</option></select>
+          <select id="pets-assignment" aria-label="派驻位置">
+            <option value="">全部派驻状态</option>
+            <option value="home">家园</option>
+            <option value="ranch">牧场</option>
+          </select>
+          <select id="pets-sort" aria-label="排序">
+            <option value="box">小屋顺序</option>
+            <option value="grade">总评降序</option>
+            <option value="level">等级降序</option>
+            <option value="number">图鉴编号</option>
+          </select>
+          <button type="button" class="outline" id="pets-detail-toggle" aria-controls="pets-detail" aria-expanded="false" hidden>展开详情</button>
+          <span class="pets-data-actions">
+            <button type="button" class="quiet pets-live" id="pets-live" aria-pressed="false" title="每 2 秒检查 pets.json，有变化自动更新"><span class="live-dot" aria-hidden="true"></span>实时</button>
+            <button type="button" class="outline" id="pets-refresh" title="重新读取 pets.json">刷新</button>
+            <button type="button" class="quiet" id="pets-choose" title="选择 pets.json 数据文件">数据来源</button>
+          </span>
+        </div>
+      </div>
+      <p class="pets-source" id="pets-source"></p>
+      <div class="pets-layout">
+        <div class="pets-list">
+          <div id="pets-house-nav" class="pets-house-nav" role="group" aria-label="切换奇波小屋" hidden>
+            <button type="button" class="outline" id="pets-house-prev" aria-label="上一间小屋">‹</button>
+            <div class="pets-house-current" aria-live="polite">
+              <strong id="pets-house-name"></strong>
+              <small id="pets-house-position" class="muted"></small>
+            </div>
+            <button type="button" class="outline" id="pets-house-next" aria-label="下一间小屋">›</button>
+          </div>
+          <div id="pets-cards" class="pet-grid"></div>
+        </div>
+        <aside class="pet-detail" id="pets-detail" aria-live="polite" hidden></aside>
+      </div>
+    </section>
+    <section id="view-counter" class="counter-view" aria-labelledby="counter-title" hidden>
+      <div class="counter-heading">
+        <p class="eyebrow">奇波对决</p>
+        <h2 id="counter-title">属性克制</h2>
+        <p class="muted">按技能的攻击属性查行：中间是打出 ×1.33 的目标，右侧是受到 ×0.67 的来源。</p>
+      </div>
+      <div id="counter-table"></div>
+      <p class="counter-note muted">其余组合 ×1.00 · 光暗互打时，双方伤害均为 ×1.33</p>
+    </section>
+  </main>
+  <dialog id="filter-dialog" class="compact-dialog" aria-labelledby="filter-title">
+    <form id="filter-form" method="dialog">
+      <header class="dialog-heading"><h2 id="filter-title"></h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <label class="search option-search"><span class="search-icon" aria-hidden="true"></span>
+        <input id="option-query" type="search" aria-label="搜索筛选选项" placeholder="搜索选项">
+      </label>
+      <label class="option-mode"><input id="all-values" type="checkbox"> 同时满足所选值</label>
+      <div class="dialog-scroll" id="options"></div>
+      <footer class="dialog-actions"><button type="button" class="quiet" id="clear-options">清空选择</button>
+        <button type="submit" class="primary">应用筛选</button></footer>
+    </form>
+  </dialog>
+  <dialog id="config-dialog" class="compact-dialog" aria-labelledby="config-title">
+    <form id="config-form" method="dialog">
+      <header class="dialog-heading"><h2 id="config-title">配置筛选项</h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <p class="dialog-hint">勾选要显示的项目，使用箭头调整顺序。</p>
+      <div class="dialog-scroll" id="layout-items"></div>
+      <footer class="dialog-actions"><button type="button" class="quiet" id="reset-layout">恢复默认</button>
+        <button type="submit" class="primary">保存布局</button></footer>
+    </form>
+  </dialog>
+  <dialog id="icon-dialog" class="compact-dialog" aria-labelledby="icon-title">
+    <form id="icon-form" method="dialog">
+      <header class="dialog-heading"><h2 id="icon-title">程序图标</h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <fieldset class="icon-options">
+        <legend class="sr-only">图标样式</legend>
+        <label class="icon-option"><input type="radio" name="variant" value="brand" checked><img src="./icons/brand.png" alt=""><span>星原奇波</span></label>
+        <label class="icon-option"><input type="radio" name="variant" value="normal"><img src="./icons/normal.png" alt=""><span>普通</span></label>
+        <label class="icon-option"><input type="radio" name="variant" value="variant-1"><img src="./icons/variant-1.png" alt=""><span>异色 I</span></label>
+        <label class="icon-option"><input type="radio" name="variant" value="variant-2"><img src="./icons/variant-2.png" alt=""><span>异色 II</span></label>
+        <label class="icon-option"><input type="radio" name="variant" value="variant-3"><img src="./icons/variant-3.png" alt=""><span>异色 III</span></label>
+      </fieldset>
+      <p id="icon-error" class="icon-error" role="alert" hidden></p>
+      <footer class="dialog-actions">
+        <a class="source" href="https://wiki.biligame.com/ap/%E6%A3%AE%E5%BD%A9%E7%81%B5%E8%9D%B6" target="_blank" rel="noreferrer">卡面来源 ↗</a>
+        <button type="submit" class="primary" id="save-icon">应用图标</button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-title">
+    <header class="detail-toolbar">
+      <span id="detail-number" class="number"></span>
+      <div class="detail-toolbar-actions">
+        <button type="button" class="quiet" id="detail-fullscreen" aria-pressed="false">全屏</button>
+        <button type="button" class="close" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div id="detail-content"></div>
+  </dialog>
+</body>
+</html>
