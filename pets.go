@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -36,6 +37,8 @@ type PetSnapshot struct {
 	Total    int             `json:"total"`
 	Unique   int             `json:"unique"`
 	Data     json.RawMessage `json:"data"`
+	// Keep large hero IDs exact across the JavaScript bridge, in pet order.
+	HeroIDs []string `json:"heroIds"`
 }
 
 func petSourceFile() (string, error) {
@@ -163,10 +166,12 @@ func (PetLibrary) Load(path string) (PetSnapshot, error) {
 		return PetSnapshot{}, err
 	}
 	var payload struct {
-		Schema    int               `json:"schema"`
-		TotalPets int               `json:"total_pets"`
-		Unique    int               `json:"unique_species"`
-		Pets      []json.RawMessage `json:"pets"`
+		Schema    int `json:"schema"`
+		TotalPets int `json:"total_pets"`
+		Unique    int `json:"unique_species"`
+		Pets      []struct {
+			HeroID json.RawMessage `json:"hero_id"`
+		} `json:"pets"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return PetSnapshot{}, fmt.Errorf("不是有效的 JSON：%w", err)
@@ -178,12 +183,20 @@ func (PetLibrary) Load(path string) (PetSnapshot, error) {
 	if total <= 0 {
 		total = len(payload.Pets)
 	}
+	heroIDs := make([]string, len(payload.Pets))
+	for i, pet := range payload.Pets {
+		id := strings.Trim(string(pet.HeroID), "\"")
+		if _, err := strconv.ParseUint(id, 10, 64); err == nil {
+			heroIDs[i] = id
+		}
+	}
 	return PetSnapshot{
 		Path:     path,
 		Modified: info.ModTime().UnixMilli(),
 		Total:    total,
 		Unique:   payload.Unique,
 		Data:     json.RawMessage(raw),
+		HeroIDs:  heroIDs,
 	}, nil
 }
 

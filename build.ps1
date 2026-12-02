@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $projectPath = $PSScriptRoot
 Push-Location -LiteralPath $projectPath
 try {

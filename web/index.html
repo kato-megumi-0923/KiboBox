@@ -24,18 +24,8 @@
   <main class="shell">
     <div id="view-catalog" hidden>
       <section class="hero" aria-labelledby="title">
-        <div class="hero-copy">
-          <p>蓝色星原：旅谣</p>
-          <h1 id="title">奇波图鉴</h1>
-          <div class="hero-version" id="version"></div>
-        </div>
-        <div class="hero-art" aria-hidden="true">
-          <i class="orbit orbit-one"></i><i class="orbit orbit-two"></i>
-          <span class="sparkle sparkle-one">✧</span><span class="sparkle sparkle-two">✦</span>
-          <span class="sparkle sparkle-three">·</span>
-          <img class="hero-ray" src="./data/art/500068.png" alt="">
-          <img class="hero-fox" src="./data/art/500258.png" alt="">
-        </div>
+        <h1 id="title">奇波图鉴</h1>
+        <div class="hero-version" id="version"></div>
       </section>
       <section class="filters" aria-label="图鉴筛选">
         <div class="filter-bar">
@@ -95,21 +85,28 @@
             <option value="">全部派驻状态</option>
             <option value="home">家园</option>
             <option value="ranch">牧场</option>
+            <option value="unknown">已派驻 · 位置未知</option>
+            <option value="unassigned">未派驻</option>
           </select>
           <select id="pets-sort" aria-label="排序">
             <option value="box">小屋顺序</option>
             <option value="grade">总评降序</option>
             <option value="level">等级降序</option>
             <option value="number">图鉴编号</option>
+            <option value="favor">好感等级降序</option>
+            <option value="speed">骑乘速度降序</option>
+            <option value="labor" disabled>所选工种评分降序</option>
           </select>
+          <button type="button" class="outline" id="pets-filter-open" aria-haspopup="dialog" disabled>筛选</button>
           <button type="button" class="outline" id="pets-detail-toggle" aria-controls="pets-detail" aria-expanded="false" hidden>展开详情</button>
           <span class="pets-data-actions">
             <button type="button" class="quiet pets-live" id="pets-live" aria-pressed="false" title="每 2 秒检查 pets.json，有变化自动更新"><span class="live-dot" aria-hidden="true"></span>实时</button>
             <button type="button" class="outline" id="pets-refresh" title="重新读取 pets.json">刷新</button>
-            <button type="button" class="quiet" id="pets-choose" title="选择 pets.json 数据文件">数据来源</button>
+            <button type="button" class="quiet" id="pets-settings-open" aria-haspopup="dialog" title="配置我的奇波显示与数据来源">设置</button>
           </span>
         </div>
       </div>
+      <div id="pets-filter-chips" class="pets-filter-chips" aria-label="已应用筛选" hidden></div>
       <p class="pets-source" id="pets-source"></p>
       <div class="pets-layout">
         <div class="pets-list">
@@ -128,14 +125,76 @@
     </section>
     <section id="view-counter" class="counter-view" aria-labelledby="counter-title" hidden>
       <div class="counter-heading">
-        <p class="eyebrow">奇波对决</p>
-        <h2 id="counter-title">属性克制</h2>
+        <div class="counter-title">
+          <h2 id="counter-title">属性克制</h2>
+          <span class="eyebrow">奇波对决</span>
+        </div>
         <p class="muted">按技能的攻击属性查行：中间是打出 ×1.33 的目标，右侧是受到 ×0.67 的来源。</p>
       </div>
       <div id="counter-table"></div>
       <p class="counter-note muted">其余组合 ×1.00 · 光暗互打时，双方伤害均为 ×1.33</p>
     </section>
   </main>
+  <dialog id="pets-settings-dialog" class="compact-dialog" aria-labelledby="pets-settings-title">
+    <form id="pets-settings-form" method="dialog">
+      <header class="dialog-heading"><h2 id="pets-settings-title">我的奇波设置</h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <div class="dialog-scroll pets-filter-fields">
+        <fieldset class="pets-settings-group">
+          <legend>数据来源</legend>
+          <div class="pets-settings-source">
+            <code id="pets-settings-path" class="pets-path">未选择数据文件</code>
+            <button type="button" class="outline" id="pets-choose">选择文件</button>
+          </div>
+        </fieldset>
+        <fieldset class="pets-settings-group">
+          <legend>详情卡片</legend>
+          <div class="pets-settings-detail-mode" role="radiogroup" aria-label="奇波详情卡片默认状态">
+            <span class="pets-settings-primary">奇波详情卡片：</span>
+            <label><input type="radio" name="detailDefault" value="expanded">展开</label>
+            <label><input type="radio" name="detailDefault" value="collapsed">收起</label>
+          </div>
+          <p class="dialog-hint">勾选希望在详情卡片中默认展开的区块，未勾选的将默认收起。</p>
+          <div id="pets-settings-sections" class="pets-settings-list"></div>
+        </fieldset>
+      </div>
+      <footer class="dialog-actions"><button type="button" class="quiet" id="pets-settings-reset">恢复默认</button><button class="primary" type="submit">保存设置</button></footer>
+    </form>
+  </dialog>
+  <dialog id="pets-filter-dialog" class="compact-dialog pets-filter-dialog" aria-labelledby="pets-filter-title">
+    <form id="pets-filter-form" method="dialog">
+      <header class="dialog-heading"><h2 id="pets-filter-title">个体筛选</h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <div class="dialog-scroll pets-filter-fields">
+        <fieldset>
+          <legend>资质与养成</legend>
+          <label>S 级及以上数量<select name="high" aria-label="S 级及以上数量"><option value="">不限</option></select></label>
+          <label>最低好感等级<input name="favor" type="number" min="1" step="1" placeholder="不限"></label>
+          <div id="pets-rank-filters" class="pets-filter-fields"></div>
+        </fieldset>
+        <fieldset>
+          <legend>家园工种和天赋</legend>
+          <label>家园工种<select name="labor"><option value="">不限</option></select></label>
+          <label>最低工种评分<input name="laborScore" type="number" min="1" step="1" placeholder="不限" disabled></label>
+          <label>家园天赋<select name="talent"><option value="">不限</option></select></label>
+          <label>最低天赋等级<input name="talentLevel" type="number" min="1" step="1" placeholder="不限" disabled></label>
+        </fieldset>
+        <fieldset>
+          <legend>骑乘</legend>
+          <label>骑乘方式<select name="mount"><option value="">不限</option></select></label>
+          <label>最低骑乘速度<input name="speed" type="number" min="1" step="1" placeholder="不限"></label>
+        </fieldset>
+        <fieldset>
+          <legend>特殊类型</legend>
+          <div class="pets-special-options">
+            <label><input type="checkbox" name="special" value="星彩">星彩</label>
+            <label><input type="checkbox" name="special" value="异色">异色</label>
+            <label><input type="checkbox" name="special" value="闪光">闪光</label>
+          </div>
+          <label>多选时<select name="specialMode"><option value="any">满足任一</option><option value="all">同时满足</option></select></label>
+        </fieldset>
+      </div>
+      <footer class="dialog-actions"><button type="button" class="quiet" id="pets-filter-clear">清空条件</button><button class="primary" type="submit">应用筛选</button></footer>
+    </form>
+  </dialog>
   <dialog id="filter-dialog" class="compact-dialog" aria-labelledby="filter-title">
     <form id="filter-form" method="dialog">
       <header class="dialog-heading"><h2 id="filter-title"></h2><button type="button" class="close" aria-label="关闭">×</button></header>

@@ -165,7 +165,7 @@ func main() {
 			MinWidth:        700,
 			MinHeight:       560,
 			StateKey:        stateKey,
-			BackgroundColor: "#f3f5ee",
+			BackgroundColor: "#f4f4f6",
 			URL:             pageURL,
 			Page:            mygo.PageOptions{PreloadScript: preload()},
 		})
