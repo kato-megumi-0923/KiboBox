@@ -2,7 +2,7 @@
   "name": "KiboSelector",
   "slug": "kibo-selector",
   "identifier": "com.mygo.kiboselector",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "icon": "web/icons/brand.png",
   "out": "build/mygo",
   "windows": {

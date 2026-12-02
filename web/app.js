@@ -15,7 +15,7 @@ const tierOrder = { T0: 0, T1: 1 };
 const defaultLayout = () => facets.map(name => ({ name, visible: true }));
 const layoutKey = "kibo-selector.filter-layout";
 const iconKey = "kibo-selector.icon";
-const iconVariants = new Set(["brand", "normal", "variant-1", "variant-2", "variant-3"]);
+const iconVariants = new Set(["brand", "500609", "500610", "500611"]);
 const compareNumber = new Intl.Collator("zh-CN", { numeric: true });
 const compareText = new Intl.Collator("zh-CN");
 const byId = id => document.getElementById(id);
@@ -92,7 +92,7 @@ const petDetailSectionDefs = [
 const pages = ["pets", "catalog", "counter"];
 const elementOrder = ["火", "水", "冰", "风", "木", "地", "雷", "光", "暗", "无"];
 const sixDimOrder = ["生命", "攻击", "防御", "暴击率", "破韧值", "超限强度"];
-const comprehensionRanks = new Set(["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"]);
+const comprehensionRanks = ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"];
 const elementCounter = [
   ["火", ["木", "冰"], ["地", "水"]],
   ["水", ["火", "地"], ["木", "雷"]],
@@ -153,7 +153,7 @@ async function applyIcon(variant) {
   if (!iconVariants.has(variant)) throw new Error("未知图标");
   await window.mygo.call("IconSettings.Apply", variant);
   currentIcon = variant;
-  byId("brand-icon").src = `./icons/${variant}.png`;
+  byId("brand-icon").src = variant === "brand" ? "./icons/brand.png" : `./data/art/${variant}.png`;
 }
 
 async function restoreIcon() {
@@ -1407,13 +1407,6 @@ function applyPetSnapshot(snapshot) {
 }
 
 function updatePetFilters() {
-  const element = byId("pets-element");
-  const previousElement = element.value;
-  const elements = elementOrder.filter(name => petRows.some(row => row.species?.facets.元素.includes(name)));
-  element.replaceChildren(el("option", { value: "", text: "全部元素" }),
-    ...elements.map(name => el("option", { value: name, text: name })));
-  element.value = elements.includes(previousElement) ? previousElement : "";
-
   const box = byId("pets-box");
   box.replaceChildren(el("option", { value: "", text: "全部小屋" }),
     ...petBoxes.map(item =>
@@ -1422,6 +1415,48 @@ function updatePetFilters() {
     selectedPetBox = petBoxes.length ? String(petBoxes[0].index) : "";
   }
   box.value = selectedPetBox;
+}
+
+function selectedPetOptions(id) {
+  return Array.from(byId(id).querySelectorAll("input:checked"), input => input.value);
+}
+
+function setupPetMultiFilter(id, label, choices) {
+  const filter = byId(id);
+  const value = el("span", { text: `全部${label}` });
+  const summary = el("summary", { cls: "outline", "aria-label": label }, [value]);
+  const rows = choices.map(([key, name]) => el("label", { cls: "option-row" }, [
+    el("input", { type: "checkbox", value: key }),
+    el("span", { text: name }),
+  ]));
+  const clear = el("button", { type: "button", cls: "quiet", text: "清空选择" });
+  const update = () => {
+    const selected = selectedPetOptions(id);
+    const text = selected.length ? choices.filter(([key]) => selected.includes(key)).map(([, name]) => name).join("、") : `全部${label}`;
+    value.textContent = text;
+    summary.title = text;
+    summary.setAttribute("aria-label", `${label}：${text}`);
+    filter.dataset.active = String(selected.length > 0);
+    clear.disabled = selected.length === 0;
+    renderPets();
+  };
+  clear.disabled = true;
+  clear.addEventListener("click", () => {
+    for (const input of filter.querySelectorAll("input:checked")) input.checked = false;
+    update();
+    summary.focus();
+  });
+  filter.replaceChildren(summary, el("div", { cls: "pets-multi-options", role: "group", "aria-label": label }, [...rows, clear]));
+  filter.addEventListener("change", update);
+  document.addEventListener("click", event => {
+    if (filter.open && !filter.contains(event.target)) filter.open = false;
+  });
+  filter.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !filter.open) return;
+    event.preventDefault();
+    filter.open = false;
+    summary.focus();
+  });
 }
 
 function renderPetHouseNavigation() {
@@ -1569,7 +1604,7 @@ function petLaborScore(row, labor) {
 
 function matchesPetFilters(row, filters) {
   const { pet, species, six, talents } = row;
-  const gradeOrder = [...comprehensionRanks];
+  const gradeOrder = comprehensionRanks;
   const hasMinimum = (value, minimum) => !minimum || (value != null && Number(value) >= Number(minimum));
   const sCount = six.filter(item => gradeOrder.indexOf(item.grade) >= gradeOrder.indexOf("S")).length;
   if (!hasMinimum(sCount, filters.high) || !hasMinimum(pet.favor_lv, filters.favor)) return false;
@@ -1591,15 +1626,15 @@ function renderPets() {
   if (!petRows.length) return;
   renderPetHouseNavigation();
   const terms = byId("pets-query").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const element = byId("pets-element").value;
+  const elements = selectedPetOptions("pets-element");
   const box = byId("pets-box").value;
-  const assignment = byId("pets-assignment").value;
+  const assignments = selectedPetOptions("pets-assignment");
   const sort = byId("pets-sort").value;
   const found = petRows.filter(row =>
     terms.every(term => row.search.includes(term)) &&
-    (!element || row.species?.facets.元素.includes(element)) &&
+    (!elements.length || elements.some(element => row.species?.facets.元素.includes(element))) &&
     (!box || String(row.pet.box_index) === box) &&
-    (!assignment || (petAssignment(row)?.kind ?? "unassigned") === assignment) &&
+    (!assignments.length || assignments.includes(petAssignment(row)?.kind ?? "unassigned")) &&
     matchesPetFilters(row, petFilters));
   switch (sort) {
     case "grade":
@@ -1627,10 +1662,9 @@ function renderPets() {
         compareText.compare(a.pet.name, b.pet.name));
   }
   if (!found.some(row => row.pet.guid === selectedGuid)) selectedGuid = found[0]?.pet.guid ?? null;
-  const filtered = Boolean(terms.length || element || box || assignment || Object.keys(petFilters).length);
-  byId("pets-count").textContent = filtered
-    ? `筛选结果共 ${found.length} 只 · ${new Set(found.map(row => row.pet.pet_id)).size} 种`
-    : `共 ${petRows.length} 只 · ${petUnique} 种`;
+  const filtered = Boolean(terms.length || elements.length || assignments.length || Object.keys(petFilters).length);
+  const speciesCount = new Set(found.map(row => row.pet.pet_id)).size;
+  byId("pets-count").textContent = `${filtered ? "筛选结果共 " : ""}${found.length} 只 · ${speciesCount} 种`;
   const emptyHint = box
     ? "可以切换小屋，或调整搜索和筛选。"
     : "换个关键词，或调整筛选条件。";
@@ -1642,7 +1676,9 @@ function renderPets() {
 
 function comprehensionGrade(level, rankNames) {
   const name = rankNames[level];
-  return comprehensionRanks.has(name) ? name : "";
+  if (comprehensionRanks.includes(name)) return name;
+  const index = Number(level) - 1;
+  return Number.isInteger(index) ? comprehensionRanks[index] ?? "" : "";
 }
 
 function resolvePetTalent(id, talent) {
@@ -1674,8 +1710,7 @@ function petAssignment(row) {
     return { kind: "ranch", label: petRanchLabel(pet.ranch_role), location: petRanchLocation(pet) };
   }
   if (!pet.work_build_guid && !pet.work_build_id && !pet.in_home_hub) return null;
-  if (!building) return pet.in_home_hub ? { kind: "home", label: "家园" } : { kind: "unknown", label: "已派驻" };
-  if (building.includes("牧场")) return { kind: "ranch", label: "牧场" };
+  if (building?.includes("牧场")) return { kind: "ranch", label: "牧场" };
   return { kind: "home", label: "家园" };
 }
 
@@ -1690,7 +1725,7 @@ function renderPetCard(row) {
     title: `${pet.name} · ${pet.box_name || "未放入小屋"}${pet.box_slot ? ` ${pet.box_slot} 号位` : ""}`,
   }, [
     el("span", { cls: "pet-portrait" }, [petArt(pet)]),
-    ...(houseLabel ? [el("span", {
+    ...(!selectedPetBox && houseLabel ? [el("span", {
       cls: "pet-house-badge", title: houseName, text: houseLabel,
     })] : []),
     ...(assignment ? [el("span", {
@@ -1786,6 +1821,9 @@ function renderPetDetail(row, { resetSections = false } = {}) {
     ...((previousSections.get(key) ?? Boolean(petDetailSections[key])) ? { open: "" } : {}),
   }, [el("summary", { text: title }), content]);
   const facets = species?.facets ?? {};
+  const subtitle = species
+    ? [species.name !== pet.name ? species.name : "", ...(facets.战斗定位 ?? [])].filter(Boolean).join(" · ")
+    : "图鉴未收录";
   const info = [
     ["等级", `${pet.lv} / 70`],
     ["总评", pet.grade ? `${row.gradeName ? `${row.gradeName} · ` : ""}${pet.grade.toLocaleString("zh-CN")}` : "—"],
@@ -1843,7 +1881,7 @@ function renderPetDetail(row, { resetSections = false } = {}) {
       el("div", { cls: "pet-hero-copy" }, [
         el("span", { cls: "number", text: species ? `No. ${species.number}` : `数据 ID ${pet.pet_id}` }),
         el("h3", { text: pet.name }),
-        el("p", { cls: "muted", text: [species?.name, facets.战斗定位?.join(" · ")].filter(Boolean).join(" · ") || "图鉴未收录" }),
+        ...(subtitle ? [el("p", { cls: "muted", text: subtitle })] : []),
         el("div", { cls: "element-group" }, (facets.元素 ?? []).map(name =>
           el("span", { cls: "element", "data-element": name, text: name }))),
       ]),
@@ -1877,16 +1915,17 @@ function renderPetDetail(row, { resetSections = false } = {}) {
         }),
       ]))),
     )] : []),
-    ...(row.genes.length || row.mutations.length || Number.isFinite(pet.mutation_times) ? [collapsible("genes", "词条",
+    ...(row.genes.length || row.mutations.length || pet.mutation_times > 0 ? [collapsible("genes", "词条",
       el("div", {}, [
         el("div", { cls: "pet-genes" }, row.genes.map(gene => el("span", {
           cls: "pet-gene",
           text: gene.level ? `${gene.name} Lv.${gene.level}` : gene.name,
           ...(gene.score == null ? {} : { title: `稀有度 ${gene.rarity ?? "—"} · 评分 ${gene.score}` }),
         }))),
-        ...(Number.isFinite(pet.mutation_times) ? [el("p", { cls: "pet-hint", text: `基因异变 ${pet.mutation_times} 次` })] : []),
+        ...(pet.mutation_times > 0 ? [el("p", { cls: "pet-hint", text: `待使用异变次数 ${pet.mutation_times}` })] : []),
         ...row.mutations.map(record => el("p", {
-          cls: "pet-hint", text: Number(record.slot) > 0 ? `${record.slot} 号位 · ${record.name}` : record.name,
+          cls: "pet-hint",
+          text: ["待确认异变", Number(record.slot) > 0 ? `${record.slot} 号位` : "", record.name].filter(Boolean).join(" · "),
         })),
       ]),
     )] : []),
@@ -1963,7 +2002,7 @@ function showDetails(row) {
           el("span", { cls: "capture-point-index", text: String(index + 1) }),
           el("span", { cls: "capture-point-pos", text: mapPositionText(point) }),
         ]),
-        ...(point.type === "可捕捉奇波" ? [] : [el("small", { cls: "muted", text: point.type })]),
+        ...(["可捕捉奇波", row.name].includes(point.type) ? [] : [el("small", { cls: "muted", text: point.type })]),
         ...(point.appearance ? [el("small", { cls: "muted", text: point.appearance })] : []),
       ]);
       button.addEventListener("click", () => showCaptureMap(row.name, capturePoints[row.id], map, point.id));
@@ -1984,7 +2023,10 @@ function showDetails(row) {
     showAll.addEventListener("click", () => showCaptureMap(row.name, capturePoints[row.id], map, null));
     return el("section", { cls: "region" }, [
       el("div", { cls: "region-line" }, [
-        el("strong", { text: `${group.name} · ${group.points.length} 个点位` }),
+        el("div", { cls: "capture-region-name" }, [
+          el("strong", { text: group.name }),
+          el("small", { cls: "muted", text: `${group.points.length} 个点位` }),
+        ]),
         showAll,
       ]),
       el("ol", { cls: "capture-point-list", id: listId }, pointItems),
@@ -2009,12 +2051,12 @@ function showDetails(row) {
   byId("detail-number").textContent = `图鉴编号 ${row.number}`;
   byId("detail-content").replaceChildren(
     el("header", { cls: "detail-hero", "data-element": row.facets.元素[0] ?? "" }, [
+      artwork(row),
       el("div", { cls: "detail-hero-copy" }, [
         el("h2", { id: "detail-title", text: row.name }),
         el("div", { cls: "tags" }, row.facets.对决标签.map(text => el("span", { cls: "tag", text }))),
         elementGroup(row),
       ]),
-      artwork(row),
     ]),
     el("div", { cls: "detail-body" }, [
       el("section", { cls: "detail-section" }, [
@@ -2023,8 +2065,8 @@ function showDetails(row) {
       ]),
       el("section", { cls: "detail-section" }, [
         el("h3", { text: "图鉴资料" }),
-        el("dl", { cls: "detail-info" }, Array.from(fields, ([name, value]) =>
-          el("div", {}, [el("dt", { text: name }), el("dd", { text: value || "—" })])
+        el("dl", { cls: "detail-info detail-catalog-info" }, [...fields].filter(([, value]) => value).map(([name, value]) =>
+          el("div", {}, [el("dt", { text: name }), el("dd", { text: value })])
         )),
       ]),
       ...(pointGroups.length ? [el("section", { cls: "detail-section", id: "capture-points" }, [
@@ -2078,21 +2120,6 @@ function setSearchExpanded(expanded, focus = true) {
 }
 
 function bindEvents() {
-  const details = byId("detail-dialog");
-  const fullscreen = byId("detail-fullscreen");
-  function setDetailsFullscreen(expanded) {
-    details.classList.toggle("detail-expanded", expanded);
-    fullscreen.setAttribute("aria-pressed", String(expanded));
-    fullscreen.textContent = expanded ? "退出全屏" : "全屏";
-  }
-  fullscreen.addEventListener("click", () => setDetailsFullscreen(!details.classList.contains("detail-expanded")));
-  details.addEventListener("cancel", event => {
-    if (details.classList.contains("detail-expanded")) {
-      event.preventDefault();
-      setDetailsFullscreen(false);
-    }
-  });
-  details.addEventListener("close", () => setDetailsFullscreen(false));
   for (const button of byId("view-tabs").querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => setPage(button.dataset.view));
   }
@@ -2101,8 +2128,8 @@ function bindEvents() {
     clearTimeout(petQueryTimer);
     petQueryTimer = setTimeout(renderPets, 110);
   });
-  byId("pets-element").addEventListener("change", renderPets);
-  byId("pets-assignment").addEventListener("change", renderPets);
+  setupPetMultiFilter("pets-element", "元素", elementOrder.map(name => [name, name]));
+  setupPetMultiFilter("pets-assignment", "派驻状态", [["home", "家园"], ["ranch", "牧场"], ["unassigned", "未派驻"]]);
   byId("pets-box").addEventListener("change", event => selectPetBox(event.target.value));
   byId("pets-detail-toggle").addEventListener("click", () => {
     petDetailCollapsed = !petDetailCollapsed;

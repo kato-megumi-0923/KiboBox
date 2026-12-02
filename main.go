@@ -85,8 +85,12 @@ func mapProgressDir() (string, error) {
 }
 
 func (IconSettings) Apply(ctx context.Context, variant string) error {
+	var asset string
 	switch variant {
-	case "brand", "normal", "variant-1", "variant-2", "variant-3":
+	case "brand":
+		asset = "web/icons/brand.png"
+	case "500609", "500610", "500611":
+		asset = "web/data/art/" + variant + ".png"
 	default:
 		return fmt.Errorf("未知图标：%s", variant)
 	}
@@ -94,7 +98,7 @@ func (IconSettings) Apply(ctx context.Context, variant string) error {
 	if window == nil {
 		return fmt.Errorf("无法找到当前窗口")
 	}
-	png, err := frontend.ReadFile("web/icons/" + variant + ".png")
+	png, err := frontend.ReadFile(asset)
 	if err != nil {
 		return err
 	}

@@ -77,17 +77,11 @@
         </div>
         <div class="pets-tools">
           <label class="search pets-search"><span class="search-icon" aria-hidden="true"></span>
-            <input id="pets-query" type="search" aria-label="搜索我的奇波" placeholder="搜索名称、编号、种族或词条" autocomplete="off">
+            <input id="pets-query" type="search" aria-label="搜索我的奇波" placeholder="搜索名称、编号或词条" autocomplete="off">
           </label>
-          <select id="pets-element" aria-label="元素"><option value="">全部元素</option></select>
+          <details id="pets-element" class="pets-multi-filter"></details>
           <select id="pets-box" aria-label="小屋"><option value="">全部小屋</option></select>
-          <select id="pets-assignment" aria-label="派驻位置">
-            <option value="">全部派驻状态</option>
-            <option value="home">家园</option>
-            <option value="ranch">牧场</option>
-            <option value="unknown">已派驻 · 位置未知</option>
-            <option value="unassigned">未派驻</option>
-          </select>
+          <details id="pets-assignment" class="pets-multi-filter"></details>
           <select id="pets-sort" aria-label="排序">
             <option value="box">小屋顺序</option>
             <option value="grade">总评降序</option>
@@ -222,14 +216,13 @@
       <fieldset class="icon-options">
         <legend class="sr-only">图标样式</legend>
         <label class="icon-option"><input type="radio" name="variant" value="brand" checked><img src="./icons/brand.png" alt=""><span>星原奇波</span></label>
-        <label class="icon-option"><input type="radio" name="variant" value="normal"><img src="./icons/normal.png" alt=""><span>普通</span></label>
-        <label class="icon-option"><input type="radio" name="variant" value="variant-1"><img src="./icons/variant-1.png" alt=""><span>异色 I</span></label>
-        <label class="icon-option"><input type="radio" name="variant" value="variant-2"><img src="./icons/variant-2.png" alt=""><span>异色 II</span></label>
-        <label class="icon-option"><input type="radio" name="variant" value="variant-3"><img src="./icons/variant-3.png" alt=""><span>异色 III</span></label>
+        <label class="icon-option"><input type="radio" name="variant" value="500609"><img src="./data/art/500609.png" alt=""><span>青华幼狐</span></label>
+        <label class="icon-option"><input type="radio" name="variant" value="500610"><img src="./data/art/500610.png" alt=""><span>绮华灵狐</span></label>
+        <label class="icon-option"><input type="radio" name="variant" value="500611"><img src="./data/art/500611.png" alt=""><span>梦华九尾</span></label>
       </fieldset>
       <p id="icon-error" class="icon-error" role="alert" hidden></p>
       <footer class="dialog-actions">
-        <a class="source" href="https://wiki.biligame.com/ap/%E6%A3%AE%E5%BD%A9%E7%81%B5%E8%9D%B6" target="_blank" rel="noreferrer">卡面来源 ↗</a>
+        <a class="source" href="https://promilia.wiki/pet/500609" target="_blank" rel="noreferrer">卡面来源 ↗</a>
         <button type="submit" class="primary" id="save-icon">应用图标</button>
       </footer>
     </form>
@@ -237,10 +230,7 @@
   <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-title">
     <header class="detail-toolbar">
       <span id="detail-number" class="number"></span>
-      <div class="detail-toolbar-actions">
-        <button type="button" class="quiet" id="detail-fullscreen" aria-pressed="false">全屏</button>
-        <button type="button" class="close" aria-label="关闭">×</button>
-      </div>
+      <button type="button" class="close" aria-label="关闭">×</button>
     </header>
     <div id="detail-content"></div>
   </dialog>
