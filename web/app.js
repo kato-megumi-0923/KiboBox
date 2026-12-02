@@ -290,14 +290,7 @@ function renderCard({ row, value }, spec) {
     ]),
   ]);
   card.addEventListener("click", () => showDetails(row));
-  const groups = Object.entries(capturePoints[row.id] ?? {});
-  if (!groups.length) return card;
-  const count = groups.reduce((total, [, group]) => total + group.points.length, 0);
-  const label = `查看 ${count} 个点位`;
-  const action = captureMapButton(label, row);
-  action.classList.add("card-map-action");
-  action.setAttribute("aria-label", `${row.name} · ${label}`);
-  return el("div", { cls: "card-with-map" }, [card, action]);
+  return card;
 }
 
 function renderTable(found, spec) {
@@ -484,12 +477,6 @@ function captureLocation(region) {
   return region.locations?.length
     ? region.locations.map(location => `${region.name}·${location}`).join("、")
     : region.name;
-}
-
-function captureMapButton(label, row, map, point) {
-  const button = el("button", { type: "button", cls: "capture-map-link", text: label });
-  button.addEventListener("click", () => showCaptureMap(row.name, capturePoints[row.id], map, point));
-  return button;
 }
 
 function mapPositionText(point) {
@@ -1537,7 +1524,7 @@ function openPetFilters() {
   const values = {
     labor: petRows.flatMap(row => row.labor.map(item => item.name)),
     talent: petRows.flatMap(row => row.talents.map(item => item.name)),
-    mount: ["陆行", "游泳", "飞行", "滑翔伞", "不可骑乘"],
+    mount: rows.flatMap(row => row.facets.骑乘类型 ?? []),
   };
   for (const [name, options] of Object.entries(values)) {
     const available = new Set(options);
@@ -1675,6 +1662,7 @@ function renderPets() {
 }
 
 function comprehensionGrade(level, rankNames) {
+  if (comprehensionRanks.includes(level)) return level;
   const name = rankNames[level];
   if (comprehensionRanks.includes(name)) return name;
   const index = Number(level) - 1;
@@ -1803,6 +1791,29 @@ function openPetSettings() {
   openDialog(byId("pets-settings-dialog"));
 }
 
+function animatePetSection(event) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  event.preventDefault();
+  const section = event.currentTarget.parentElement;
+  const body = section.querySelector(".pet-section-body");
+  const currentHeight = section.open ? body.getBoundingClientRect().height : 0;
+  const opening = !section.open || section.classList.contains("is-collapsing");
+  entrances.get(body)?.cancel();
+  section.open = true;
+  section.classList.toggle("is-collapsing", !opening);
+  const fullHeight = body.getBoundingClientRect().height;
+  const animation = body.animate(
+    [{ height: `${currentHeight}px`, overflow: "hidden" }, { height: `${opening ? fullHeight : 0}px`, overflow: "hidden" }],
+    { duration: motionSwap, easing: motionEase, fill: "both" },
+  );
+  entrances.set(body, animation);
+  animation.finished.then(() => {
+    section.open = opening;
+    section.classList.remove("is-collapsing");
+    animation.cancel();
+  }, () => {});
+}
+
 function renderPetDetail(row, { resetSections = false } = {}) {
   const host = byId("pets-detail");
   updatePetDetailVisibility(petRows.length > 0);
@@ -1815,11 +1826,15 @@ function renderPetDetail(row, { resetSections = false } = {}) {
   const previousSections = resetSections
     ? new Map()
     : new Map(Array.from(host.querySelectorAll("details[data-section]"),
-      section => [section.dataset.section, section.open]));
-  const collapsible = (key, title, content) => el("details", {
-    cls: "pet-section pet-collapsible", "data-section": key,
-    ...((previousSections.get(key) ?? Boolean(petDetailSections[key])) ? { open: "" } : {}),
-  }, [el("summary", { text: title }), content]);
+      section => [section.dataset.section, section.open && !section.classList.contains("is-collapsing")]));
+  const collapsible = (key, title, content) => {
+    const summary = el("summary", { text: title });
+    summary.addEventListener("click", animatePetSection);
+    return el("details", {
+      cls: "pet-section pet-collapsible", "data-section": key,
+      ...((previousSections.get(key) ?? Boolean(petDetailSections[key])) ? { open: "" } : {}),
+    }, [summary, el("div", { cls: "pet-section-body" }, [el("div", { cls: "pet-section-spacing" }, [content])])]);
+  };
   const facets = species?.facets ?? {};
   const subtitle = species
     ? [species.name !== pet.name ? species.name : "", ...(facets.战斗定位 ?? [])].filter(Boolean).join(" · ")
