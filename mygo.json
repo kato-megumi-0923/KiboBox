@@ -6,6 +6,6 @@
   "icon": "web/icons/brand.png",
   "out": "build/mygo",
   "windows": {
-    "displayName": "蓝原宝盒"
+    "displayName": "KiboBox"
   }
 }

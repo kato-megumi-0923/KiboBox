@@ -98,12 +98,12 @@ func main() {
 		log.Fatal(err)
 	}
 	mygo.SetFrontend(site)
-	mygo.App.SetName("蓝原宝盒")
+	mygo.App.SetName("KiboBox")
 	mygo.Bind(IconSettings{})
 	mygo.Bind(PetLibrary{})
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:           "蓝原宝盒",
+			Title:           "KiboBox",
 			Width:           1260,
 			Height:          900,
 			MinWidth:        700,

@@ -4,9 +4,9 @@ Push-Location -LiteralPath $projectPath
 try {
     $arch = go env GOARCH
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $outputPath = Join-Path $projectPath 'build/蓝原宝盒.exe'
+    $outputPath = Join-Path $projectPath 'build/KiboBox.exe'
     $compiledPath = Join-Path $projectPath "build/mygo/windows-$arch/KiboBox.exe"
-    Get-Process -Name 蓝原宝盒,KiboBox -ErrorAction SilentlyContinue |
+    Get-Process -Name KiboBox -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -in @($outputPath, $compiledPath) } |
         ForEach-Object {
             Stop-Process -InputObject $_ -Force

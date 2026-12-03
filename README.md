@@ -1,4 +1,4 @@
-# 蓝原宝盒（KiboBox）
+# KiboBox
 
 《蓝色星原：旅谣》Windows 离线桌面工具箱，集**我的奇波管理**、**离线奇波图鉴**与**属性克制速查**于一体。
 
@@ -7,7 +7,7 @@
 ## 快速开始
 
 1. 前往 [GitHub Releases](https://github.com/kato-megumi-0923/KiboBox/releases/latest) 下载最新的 Windows x64 压缩包并解压。
-2. 双击运行 `蓝原宝盒.exe`（需要系统已安装 Microsoft Edge WebView2 Runtime，Windows 10/11 通常已自带）。
+2. 双击运行解压后的 EXE（需要系统已安装 Microsoft Edge WebView2 Runtime，Windows 10/11 通常已自带）。
 3. 如需查看自己的奇波：进入 **「我的奇波 → 设置 → 数据来源」** 选择本地导出的 `pets.json`。软件会自动记住路径，开启 **「实时」** 后每 2 秒自动检测文件变更并同步更新。
 
 ---
@@ -43,7 +43,7 @@
 ./build.ps1
 ```
 
-构建产物生成在 `build/蓝原宝盒.exe`（也可直接运行根目录的 `启动蓝原宝盒.cmd`）。
+构建产物生成在 `build/KiboBox.exe`（也可直接运行根目录的 `Launch-KiboBox.cmd`）。
 
 如需更新本地离线数据，可运行对应 Python 脚本后重新构建：
 - `update_catalog.py`：更新奇波图鉴数据
