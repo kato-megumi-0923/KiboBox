@@ -115,8 +115,15 @@ let petDetailSections = loadPetDetailSections();
 let petDetailDefaultCollapsed = loadPetDetailCollapsed();
 let petDetailCollapsed = petDetailDefaultCollapsed;
 let petBoxes = [];
+let releaseWhitelistDraft = new Set();
 let selectedPetBox = null;
 let petUnique = 0;
+let petData = null;
+let petSourceState = "ok";
+const petArtStyleKey = "kibobox.art-style";
+let petArtStyle = loadPetArtStyle();
+let releaseFilter = "";
+let releaseFilterUI = null;
 let selectedGuid = null;
 let petBusy = false;
 let petQueryTimer = 0;
@@ -296,8 +303,7 @@ function guideKiboButton(id, ownedCounts) {
   const species = kiboById.get(String(id));
   if (!species) return null;
   const count = ownedCounts.get(String(id)) ?? 0;
-  const img = el("img", { src: `./data/art/${species.id}.png`, alt: "", loading: "lazy", decoding: "async" });
-  img.addEventListener("error", () => img.remove());
+  const img = artImage(species.id);
   const button = el("button", { type: "button", cls: "guide-kibo", title: `查看 ${species.name} 图鉴` }, [
     img,
     el("span", { cls: "guide-kibo-name", text: species.name }),
@@ -432,12 +438,7 @@ function elementGroup(row) {
 }
 
 function artwork(row, { decorative = false, lazy = false } = {}) {
-  const image = el("img", {
-    src: `./data/art/${row.id}.png`, alt: decorative ? "" : row.name,
-    loading: lazy ? "lazy" : "eager", decoding: "async",
-  });
-  image.addEventListener("error", () => { image.hidden = true; });
-  return image;
+  return artImage(row.id, { alt: decorative ? "" : row.name, lazy });
 }
 
 function tierBadge(mode, rating) {
@@ -1084,12 +1085,39 @@ function renderCounter() {
   byId("counter-table").replaceChildren(el("div", { cls: "table-wrap" }, [table]));
 }
 
-function petArt(pet) {
+function loadPetArtStyle() {
+  try {
+    return localStorage.getItem(petArtStyleKey) === "pixel" ? "pixel" : "hd";
+  } catch {
+    return "hd";
+  }
+}
+
+// 像素图按 pet_id 存放；缺失时自动回退到高清图，避免出现空白。
+function artImage(id, { alt = "", lazy = true } = {}) {
+  const pixel = petArtStyle === "pixel";
   const image = el("img", {
-    src: `./data/art/${pet.pet_id}.png`, alt: "", loading: "lazy", decoding: "async",
+    src: pixel ? `./data/art-pixel/${id}.png` : `./data/art/${id}.png`,
+    alt,
+    loading: lazy ? "lazy" : "eager",
+    decoding: "async",
+    ...(pixel ? { "data-art": "pixel" } : {}),
   });
-  image.addEventListener("error", () => image.remove());
+  let retried = false;
+  image.addEventListener("error", () => {
+    if (pixel && !retried) {
+      retried = true;
+      image.src = `./data/art/${id}.png`;
+      image.removeAttribute("data-art");
+      return;
+    }
+    image.remove();
+  });
   return image;
+}
+
+function petArt(pet) {
+  return artImage(pet.pet_id);
 }
 
 function panelValue(panel, attr) {
@@ -1163,6 +1191,9 @@ function updatePetDetailVisibility(available) {
 
 function renderPetsEmpty() {
   byId("pets-house-nav").hidden = true;
+  releaseFilter = "";
+  petSourceState = "ok";
+  updateReleaseFilterUI();
   byId("pets-count").textContent = "未读取数据";
   byId("pets-source").textContent = "";
   byId("pets-cards").replaceChildren(petNotice(
@@ -1261,8 +1292,20 @@ async function syncPets() {
   }
 }
 
-async function refreshPets({ silent = false } = {}) {
-  if (!hasPetBridge() || petBusy) return;
+let petLoadQueue = Promise.resolve();
+
+// 主动刷新（选文件、点刷新、实时同步）必须排队执行，不能被正在进行的加载吞掉；
+// 只有静默刷新（切页、窗口重新聚焦）在忙时跳过。
+function refreshPets({ silent = false } = {}) {
+  if (!hasPetBridge()) return Promise.resolve();
+  if (silent && petBusy) return petLoadQueue;
+  petLoadQueue = petLoadQueue.then(() => runPetRefresh({ silent })).catch(error => {
+    console.error("奇波数据加载失败", error);
+  });
+  return petLoadQueue;
+}
+
+async function runPetRefresh({ silent = false } = {}) {
   petBusy = true;
   setPetBusy(true);
   try {
@@ -1287,17 +1330,37 @@ async function refreshPets({ silent = false } = {}) {
         renderPetsEmpty();
         return;
       }
-      if (stat.exists && stat.path === petPath && stat.modified === petModified) return;
+      if (!stat.exists) {
+        // 文件被移动或删除：已有数据就原样保留，没有就退回上次缓存。
+        if (petRows.length) {
+          petSourceState = "missing";
+          renderPetSource();
+          return;
+        }
+        if (restoreCachedPets()) return;
+        showPetSourceUnavailable();
+        return;
+      }
+      if (stat.path === petPath && stat.modified === petModified) {
+        if (petSourceState === "cache") {
+          petSourceState = "ok";
+          renderPetSource();
+        }
+        return;
+      }
     }
     const snapshot = await petCall("Load", petPath);
     applyPetSnapshot(snapshot);
     byId("pets-settings-path").textContent = petPath || "未选择数据文件";
   } catch (error) {
     console.error("无法读取奇波数据", error);
-    if (petsLive && petRows.length) {
-      // The export may be mid-write; keep the last good snapshot and retry next tick.
+    // 只有加载成功才覆盖；失败时保留手上这份数据，避免仓库页被清空。
+    if (petRows.length) {
+      petSourceState = "error";
+      renderPetSource();
       return;
     }
+    if (restoreCachedPets()) return;
     petRows = [];
     const hadScope = catalogScopeAvailable;
     catalogScopeAvailable = false;
@@ -1314,6 +1377,8 @@ async function refreshPets({ silent = false } = {}) {
       }
     }
     byId("pets-filter-open").disabled = true;
+    releaseFilter = "";
+    updateReleaseFilterUI();
     byId("pets-count").textContent = "未读取数据";
     byId("pets-cards").replaceChildren(petNotice("无法读取奇波数据", String(error?.message ?? error), true));
     updatePetDetailVisibility(false);
@@ -1324,9 +1389,80 @@ async function refreshPets({ silent = false } = {}) {
   }
 }
 
-function applyPetSnapshot(snapshot) {
+const petCacheKey = "kibobox.pets-cache";
+
+// 上次成功加载的快照，文件被移动/删除时用它兜底，避免仓库页突然变空。
+function cachePetSnapshot(snapshot) {
+  try {
+    localStorage.setItem(petCacheKey, JSON.stringify({
+      path: snapshot.path,
+      modified: snapshot.modified,
+      total: snapshot.total,
+      unique: snapshot.unique,
+      data: snapshot.data,
+      heroIds: snapshot.heroIds,
+      savedAt: Date.now(),
+    }));
+  } catch (error) {
+    // 超出 localStorage 限额时放弃缓存，不影响正常浏览。
+    console.warn("奇波数据缓存失败", error);
+  }
+}
+
+function readPetCache() {
+  try {
+    const raw = localStorage.getItem(petCacheKey);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    return Array.isArray(cached?.data?.pets) && cached.data.pets.length ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
+function restoreCachedPets() {
+  const cached = readPetCache();
+  if (!cached) return false;
+  applyPetSnapshot({ ...cached, path: petPath || cached.path }, { fromCache: true });
+  return true;
+}
+
+function showPetSourceUnavailable() {
+  byId("pets-cards").replaceChildren(petNotice(
+    "找不到上次的奇波数据",
+    `文件已被移动或删除：${petPath}`,
+    true,
+  ));
+  updatePetDetailVisibility(false);
+  byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择 pets.json 后即可继续。" }));
+  byId("pets-count").textContent = "未读取数据";
+  byId("pets-source").textContent = `上次路径：${petPath}`;
+}
+
+function renderPetSource() {
+  const host = byId("pets-source");
+  const items = [
+    el("span", { text: "数据文件：" }),
+    el("code", { cls: "pets-path", text: petPath || "未选择" }),
+  ];
+  if (petModified) items.push(el("span", { text: ` · 更新于 ${formatPetTime(petModified)}` }));
+  if (petSourceState === "cache") {
+    items.push(el("span", { cls: "pets-source-warn", text: " · 文件不可用，当前显示上次缓存" }));
+  } else if (petSourceState === "missing") {
+    items.push(el("span", { cls: "pets-source-warn", text: " · 文件已丢失，保留上次载入的数据" }));
+  } else if (petSourceState === "error") {
+    items.push(el("span", { cls: "pets-source-warn", text: " · 读取失败，保留上次载入的数据" }));
+  }
+  items.push(el("span", {
+    text: ` · ${petBoxes.length} 间小屋${petData?.box_limit ? `（每间上限 ${petData.box_limit}）` : ""}`,
+  }));
+  host.replaceChildren(...items);
+}
+
+function applyPetSnapshot(snapshot, { fromCache = false } = {}) {
   const data = snapshot?.data ?? {};
   petPath = snapshot?.path || petPath;
+  petData = data;
   petModified = snapshot?.modified ?? 0;
   petBoxes = Array.isArray(data.boxes) ? data.boxes : [];
   const sixNames = data.six_dim_names ?? {};
@@ -1416,16 +1552,24 @@ function applyPetSnapshot(snapshot) {
     ].join(" ").toLowerCase();
     return { pet, species, search, six, genes, heroId, heroName, catchItemName, mutations, talents, labor, skills, feature, gradeName, crownName, building };
   });
+  if (typeof evaluateRelease === "function") {
+    try {
+      evaluateRelease(petRows, data);
+    } catch (error) {
+      console.error("放生评估失败", error);
+    }
+  }
+  if (!petRows.length) releaseFilter = "";
   petUnique = new Set(petRows.map(row => row.pet.pet_id)).size;
   if (!petRows.some(row => row.pet.guid === selectedGuid)) selectedGuid = petRows[0]?.pet.guid ?? null;
   const eggs = Number(data.egg_count) || 0;
   byId("pets-count").textContent = `${petRows.length} 只 · ${petUnique} 种${eggs ? ` · 蛋 ${eggs} 枚` : ""}`;
-  byId("pets-source").replaceChildren(
-    el("span", { text: "数据文件：" }),
-    el("code", { cls: "pets-path", text: petPath }),
-    ...(petModified ? [el("span", { text: ` · 更新于 ${formatPetTime(petModified)}` })] : []),
-    el("span", { text: ` · ${petBoxes.length} 间小屋${data.box_limit ? `（每间上限 ${data.box_limit}）` : ""}` }),
-  );
+  petSourceState = fromCache ? "cache" : "ok";
+  renderPetSource();
+  if (!fromCache) {
+    // 1MB+ 的数据写 localStorage 会卡一帧，放到渲染之后。
+    setTimeout(() => cachePetSnapshot(snapshot), 0);
+  }
   byId("pets-filter-open").disabled = petRows.length === 0;
   updatePetFilters();
   renderPets();
@@ -1435,13 +1579,132 @@ function applyPetSnapshot(snapshot) {
 
 function updatePetFilters() {
   const box = byId("pets-box");
-  box.replaceChildren(el("option", { value: "", text: "全部小屋" }),
-    ...petBoxes.map(item =>
-      el("option", { value: String(item.index), text: `${item.name} · ${item.count}/${item.limit}` })));
+  const tier = releaseFilter;
+  const counts = new Map();
+  if (tier) {
+    for (const row of petRows) {
+      if (row.release?.tier !== tier) continue;
+      const key = String(row.pet.box_index);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  const scope = tier === "safe_release" ? "可放" : "含";
+  const total = [...counts.values()].reduce((sum, value) => sum + value, 0);
+  box.replaceChildren(houseOption("", "全部小屋", tier ? `${scope} ${total} 只` : ""),
+    ...petBoxes.map(item => {
+      const count = tier
+        ? `${scope} ${counts.get(String(item.index)) ?? 0} 只`
+        : `${item.count}/${item.limit}`;
+      return houseOption(String(item.index), item.name, count);
+    }));
   if (selectedPetBox === null || !Array.from(box.options).some(option => option.value === selectedPetBox)) {
     selectedPetBox = petBoxes.length ? String(petBoxes[0].index) : "";
   }
   box.value = selectedPetBox;
+  syncPetSelect("pets-box");
+  updateReleaseFilterUI();
+}
+
+function houseOption(value, label, count) {
+  return el("option", {
+    value, text: count ? `${label} · ${count}` : label,
+    "data-label": label, "data-count": count,
+  });
+}
+
+const petSelectMenus = new Map();
+
+function setupPetToolbarMenu(filter, summary, panel, minWidth = 172) {
+  filter.setAttribute("name", "pet-toolbar-menu");
+  const position = () => {
+    const edge = 8;
+    const { left } = summary.getBoundingClientRect();
+    const viewportWidth = document.documentElement.clientWidth;
+    const width = Math.min(Math.max(summary.offsetWidth, minWidth), viewportWidth - edge * 2);
+    filter.style.setProperty("--menu-width", `${width}px`);
+    filter.style.setProperty("--menu-offset", `${Math.min(0, viewportWidth - edge - left - width)}px`);
+  };
+  summary.addEventListener("click", () => {
+    if (!filter.open) position();
+  });
+  window.addEventListener("resize", () => {
+    if (filter.open) position();
+  });
+  filter.addEventListener("keydown", event => {
+    if (!filter.open) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      filter.open = false;
+      summary.focus();
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const options = Array.from(panel.querySelectorAll("button:not(:disabled), input:not(:disabled)"));
+      if (!options.length) return;
+      event.preventDefault();
+      const current = options.indexOf(document.activeElement);
+      const next = event.key === "ArrowDown"
+        ? (current + 1) % options.length
+        : (current > 0 ? current - 1 : options.length - 1);
+      options[next].focus();
+    }
+  });
+  document.addEventListener("click", event => {
+    if (filter.open && !filter.contains(event.target)) filter.open = false;
+  });
+}
+
+function setupPetSelect(id) {
+  const select = byId(id);
+  const label = select.getAttribute("aria-label");
+  const value = el("span", { cls: "pets-menu-value" });
+  const summary = el("summary", { cls: "outline" }, [value]);
+  const panel = el("div", { cls: "pets-multi-options", role: "group", "aria-label": label });
+  const filter = el("details", { cls: "pets-multi-filter pets-select-filter" }, [summary, panel]);
+  const isHouseMenu = id === "pets-box";
+  panel.classList.toggle("pets-house-options", isHouseMenu);
+  petSelectMenus.set(id, { summary, panel, value });
+  select.after(filter);
+  select.hidden = true;
+  setupPetToolbarMenu(filter, summary, panel, isHouseMenu ? 240 : undefined);
+  panel.addEventListener("click", event => {
+    const button = event.target.closest("button[data-value]");
+    if (!button || button.disabled) return;
+    if (select.value !== button.dataset.value) {
+      select.value = button.dataset.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    filter.open = false;
+    summary.focus();
+  });
+  syncPetSelect(id);
+}
+
+function syncPetSelect(id) {
+  const select = byId(id);
+  const { summary, panel, value } = petSelectMenus.get(id);
+  const current = select.selectedOptions[0]?.textContent ?? "";
+  value.textContent = current;
+  summary.title = current;
+  summary.setAttribute("aria-label", `${select.getAttribute("aria-label")}：${current}`);
+  const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.value : undefined;
+  const options = Array.from(select.options, option => {
+    const { label = option.textContent, count } = option.dataset;
+    const button = el("button", {
+      type: "button", cls: "pets-menu-option pets-select-option",
+      "data-value": option.value, "aria-pressed": String(option.selected), title: option.textContent,
+    }, [
+      el("span", { cls: "pets-menu-label", text: label }),
+      ...(count ? [el("span", { cls: "pets-menu-count", text: count })] : []),
+    ]);
+    button.disabled = option.disabled;
+    return button;
+  });
+  const scrollTop = panel.scrollTop;
+  panel.replaceChildren(...options);
+  panel.scrollTop = scrollTop;
+  if (focused !== undefined) {
+    (options.find(option => option.dataset.value === focused && !option.disabled) ?? summary).focus({ preventScroll: true });
+  }
 }
 
 function selectedPetOptions(id) {
@@ -1450,9 +1713,9 @@ function selectedPetOptions(id) {
 
 function setupPetMultiFilter(id, label, choices) {
   const filter = byId(id);
-  const value = el("span", { text: `全部${label}` });
+  const value = el("span", { cls: "pets-menu-value", text: `全部${label}` });
   const summary = el("summary", { cls: "outline", "aria-label": label }, [value]);
-  const rows = choices.map(([key, name]) => el("label", { cls: "option-row" }, [
+  const rows = choices.map(([key, name]) => el("label", { cls: "pets-menu-option" }, [
     el("input", { type: "checkbox", value: key }),
     el("span", { text: name }),
   ]));
@@ -1473,17 +1736,81 @@ function setupPetMultiFilter(id, label, choices) {
     update();
     summary.focus();
   });
-  filter.replaceChildren(summary, el("div", { cls: "pets-multi-options", role: "group", "aria-label": label }, [...rows, clear]));
+  const panel = el("div", { cls: "pets-multi-options", role: "group", "aria-label": label }, [...rows, clear]);
+  filter.replaceChildren(summary, panel);
+  setupPetToolbarMenu(filter, summary, panel);
   filter.addEventListener("change", update);
-  document.addEventListener("click", event => {
-    if (filter.open && !filter.contains(event.target)) filter.open = false;
+}
+
+const releaseFilterOptions = [
+  ["", "全部"],
+  ["safe_release", "放心放生"],
+  ["fodder_optional", "狗粮备选"],
+  ["value_protect", "建议保留"],
+  ["hard_protect", "硬保护"],
+];
+
+function setupPetReleaseFilter() {
+  const filter = byId("pets-release");
+  const dot = el("span", { cls: "release-dot", "data-tier": "", "aria-hidden": "true" });
+  const label = el("span", { cls: "pets-menu-value", text: "放生评估" });
+  const summary = el("summary", { cls: "outline", "aria-label": "放生评估" }, [dot, label]);
+  summary.addEventListener("click", event => {
+    if (!petRows.length) event.preventDefault();
   });
-  filter.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || !filter.open) return;
-    event.preventDefault();
-    filter.open = false;
-    summary.focus();
+  const options = releaseFilterOptions.map(([tier, name]) => {
+    const button = el("button", {
+      type: "button", cls: "pets-menu-option", role: "option",
+      "data-tier": tier, "aria-selected": "false",
+    }, [
+      el("span", { cls: "release-dot", "data-tier": tier, "aria-hidden": "true" }),
+      el("span", { cls: "pets-menu-label", text: name }),
+      el("span", { cls: "pets-menu-count", text: "" }),
+    ]);
+    button.addEventListener("click", () => {
+      setReleaseFilter(tier);
+      filter.open = false;
+      summary.focus();
+    });
+    return button;
   });
+  const panel = el("div", { cls: "pets-multi-options", role: "listbox", "aria-label": "放生评估" }, options);
+  filter.replaceChildren(summary, panel);
+  setupPetToolbarMenu(filter, summary, panel);
+  releaseFilterUI = { filter, summary, dot, label, options };
+  updateReleaseFilterUI();
+}
+
+function setReleaseFilter(tier) {
+  releaseFilter = tier;
+  if (tier) selectedPetBox = "";
+  updatePetFilters();
+  renderPets();
+}
+
+function updateReleaseFilterUI() {
+  const ui = releaseFilterUI;
+  if (!ui) return;
+  const counts = new Map();
+  for (const row of petRows) {
+    const tier = row.release?.tier;
+    if (tier) counts.set(tier, (counts.get(tier) ?? 0) + 1);
+  }
+  const current = releaseFilterOptions.find(([tier]) => tier === releaseFilter);
+  ui.dot.dataset.tier = releaseFilter;
+  ui.dot.hidden = !releaseFilter;
+  ui.label.textContent = releaseFilter
+    ? `${current?.[1] ?? ""} (${counts.get(releaseFilter) ?? 0})`
+    : "放生评估";
+  ui.summary.title = releaseFilter ? `放生评估：${ui.label.textContent}` : "按放生建议筛选";
+  for (const button of ui.options) {
+    const tier = button.dataset.tier;
+    const count = tier ? counts.get(tier) ?? 0 : petRows.length;
+    button.querySelector(".pets-menu-count").textContent = `(${count})`;
+    button.setAttribute("aria-selected", String(tier === releaseFilter));
+  }
+  ui.filter.dataset.disabled = String(petRows.length === 0);
+  ui.filter.dataset.selected = String(Boolean(releaseFilter));
 }
 
 function renderPetHouseNavigation() {
@@ -1504,6 +1831,7 @@ function selectPetBox(value, direction = 0) {
   const scrollTop = list.scrollTop;
   selectedPetBox = value;
   byId("pets-box").value = value;
+  syncPetSelect("pets-box");
   renderPets();
   if (scrollTop) list.scrollTop = 0;
   enterView(cards, { x: 18 * direction, opacity: .38, duration: motionSwap });
@@ -1687,6 +2015,7 @@ function applyPetFilters(filters) {
   const laborCount = Array.isArray(filters.labor) ? filters.labor.length : 0;
   sort.querySelector('[value="labor"]').disabled = laborCount !== 1;
   if (laborCount !== 1 && sort.value === "labor") sort.value = "box";
+  syncPetSelect("pets-sort");
   renderPets();
 }
 
@@ -1728,10 +2057,12 @@ function renderPets() {
   const box = byId("pets-box").value;
   const assignments = selectedPetOptions("pets-assignment");
   const sort = byId("pets-sort").value;
+  const release = releaseFilter;
   const found = petRows.filter(row =>
     terms.every(term => row.search.includes(term)) &&
     (!elements.length || elements.some(element => row.species?.facets.元素.includes(element))) &&
     (!box || String(row.pet.box_index) === box) &&
+    (!release || row.release?.tier === release) &&
     matchesPetAssignment(row, assignments) &&
     matchesPetFilters(row, petFilters));
   switch (sort) {
@@ -1762,7 +2093,7 @@ function renderPets() {
         compareText.compare(a.pet.name, b.pet.name));
   }
   if (!found.some(row => row.pet.guid === selectedGuid)) selectedGuid = found[0]?.pet.guid ?? null;
-  const filtered = Boolean(terms.length || elements.length || assignments.length || Object.keys(petFilters).length);
+  const filtered = Boolean(terms.length || elements.length || assignments.length || release || Object.keys(petFilters).length);
   const speciesCount = new Set(found.map(row => row.pet.pet_id)).size;
   byId("pets-count").textContent = `${filtered ? "筛选结果共 " : ""}${found.length} 只 · ${speciesCount} 种`;
   const emptyHint = box
@@ -1830,11 +2161,18 @@ function renderPetCard(row) {
   const houseName = pet.box_name?.trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
   const houseLabel = houseName.replace(/^奇波小屋\s*(\d+)\s*号?$/, "$1号");
   const tags = petFlags(pet).filter(flag => flag !== "锁定");
+  const tier = row.release?.tier ?? "";
+  const tierInfo = typeof releaseTiers === "object" ? releaseTiers[tier] ?? null : null;
+  const releaseMode = Boolean(releaseFilter);
+  const dimmed = releaseMode && (tier === "hard_protect" || tier === "value_protect");
   const card = el("button", {
-    type: "button", cls: "pet-card", "aria-pressed": String(pet.guid === selectedGuid),
+    type: "button", cls: `pet-card${dimmed ? " is-protected" : ""}`, "aria-pressed": String(pet.guid === selectedGuid),
     "data-element": species?.facets.元素[0] ?? "",
     title: `${pet.name} · ${pet.box_name || "未放入小屋"}${pet.box_slot ? ` ${pet.box_slot} 号位` : ""}`,
   }, [
+    ...(tierInfo?.badge ? [el("span", {
+      cls: `pet-release-badge ${tierInfo.cls}`, title: tierInfo.label, text: tierInfo.badge,
+    })] : []),
     el("span", { cls: "pet-portrait" }, [petArt(pet)]),
     ...(!selectedPetBox && houseLabel ? [el("span", {
       cls: "pet-house-badge", title: houseName, text: houseLabel,
@@ -1910,13 +2248,101 @@ function openPetSettings() {
   const form = byId("pets-settings-form");
   byId("pets-settings-path").textContent = petPath || "未选择数据文件";
   form.elements.namedItem("detailDefault").value = petDetailDefaultCollapsed ? "collapsed" : "expanded";
+  const artInput = form.elements.namedItem("artStyle");
+  if (artInput) artInput.value = petArtStyle;
   const host = byId("pets-settings-sections");
   host.replaceChildren(...petDetailSectionDefs.map(([key, label]) => {
     const checkbox = el("input", { type: "checkbox", name: key });
     checkbox.checked = Boolean(petDetailSections[key]);
     return el("label", { cls: "option-row" }, [checkbox, el("span", { text: label })]);
   }));
+  fillReleaseSettings(form);
   openDialog(byId("pets-settings-dialog"));
+}
+
+function fillReleaseSettings(form, config) {
+  if (typeof loadReleaseConfig !== "function") return;
+  form.dataset.exemptBoxes = config ? "reset" : "unchanged";
+  config = config ?? loadReleaseConfig();
+  byId("release-rule-summary").textContent = releaseConfigSummary(config, petData?.comprehension_rank_names ?? {});
+  for (const name of ["minGradeRank", "laborTopN", "matchedTalentLaborTopN"]) {
+    const input = form.elements.namedItem(name);
+    if (input) input.value = String(config[name]);
+  }
+  form.elements.minMountSpeedPercent.value = config.minMountSpeedCoeff / 100;
+  for (const name of ["protectStarters", "protectSSDim", "protectDoubleS", "protectFastestPerMount", "keepOnePerSpecies"]) {
+    const input = form.elements.namedItem(name);
+    if (input) input.checked = Boolean(config[name]);
+  }
+  byId("release-exempt-boxes").replaceChildren(...petBoxes.map(item => {
+    const checkbox = el("input", { type: "checkbox", name: "exemptBox", value: item.name });
+    checkbox.checked = releaseBoxExempt(item.name, config);
+    return el("label", { cls: "option-row" }, [
+      checkbox, el("span", { text: `${item.name}（${item.count} 只）` }),
+    ]);
+  }));
+  releaseWhitelistDraft = new Set((config.whitelistSpeciesIds ?? []).map(Number));
+  byId("release-species-query").value = "";
+  renderReleaseWhitelist();
+  renderReleaseSpeciesResults();
+}
+
+function renderReleaseWhitelist() {
+  const host = byId("release-whitelist");
+  if (!releaseWhitelistDraft.size) {
+    host.replaceChildren(el("p", { cls: "pet-hint", text: "暂无自选保护物种" }));
+    return;
+  }
+  host.replaceChildren(...Array.from(releaseWhitelistDraft, id => {
+    const label = kiboById.get(String(id))?.name ??
+      petRows.find(row => Number(row.pet.pet_id) === id)?.pet.name ?? `物种 ${id}`;
+    const button = el("button", { type: "button", "aria-label": `移出 ${label}`, text: "×" });
+    button.addEventListener("click", () => {
+      releaseWhitelistDraft.delete(id);
+      renderReleaseWhitelist();
+      renderReleaseSpeciesResults();
+      byId("release-species-query").focus();
+    });
+    return el("span", { cls: "release-whitelist-chip" }, [el("span", { text: label }), button]);
+  }));
+}
+
+function renderReleaseSpeciesResults() {
+  const search = byId("release-species-query");
+  const host = byId("release-species-results");
+  const query = search.value.trim().toLowerCase().replace(/^no\.?\s*/i, "");
+  host.hidden = !query;
+  if (!query) {
+    host.replaceChildren();
+    return;
+  }
+  const speciesById = new Map(kiboById);
+  for (const { pet } of petRows) {
+    const id = String(pet.pet_id);
+    if (!speciesById.has(id)) speciesById.set(id, { id, name: pet.name || `物种 ${id}` });
+  }
+  const matches = Array.from(speciesById.values()).filter(species =>
+    species.name.toLowerCase().includes(query) ||
+    String(species.number ?? "").toLowerCase().includes(query) ||
+    String(species.id) === query);
+  host.replaceChildren(...matches.map(species => {
+    const id = Number(species.id);
+    const protectedSpecies = releaseWhitelistDraft.has(id);
+    const button = el("button", { type: "button", cls: "pets-menu-option" }, [
+      el("span", { cls: "pets-menu-label", text: species.name }),
+      el("span", { cls: "pets-menu-count", text: protectedSpecies ? "已保护" : species.number ? `No. ${species.number}` : String(id) }),
+    ]);
+    button.disabled = protectedSpecies;
+    button.addEventListener("click", () => {
+      releaseWhitelistDraft.add(id);
+      search.value = "";
+      renderReleaseWhitelist();
+      renderReleaseSpeciesResults();
+      search.focus();
+    });
+    return button;
+  }));
+  if (!matches.length) host.append(el("p", { cls: "pet-hint", text: "没有匹配的物种" }));
 }
 
 function animatePetSection(event) {
@@ -2002,6 +2428,50 @@ function renderPetDetail(row, { resetSections = false } = {}) {
     ["牧场期望", species.ranch.map(item => `${item.name} ${item.expectedPerDay}/日`).join(" · ") || "—"],
   ] : [];
   const flags = petFlags(pet);
+  const release = row.release;
+  const releaseInfo = typeof releaseTiers === "object" ? releaseTiers[release?.tier] ?? null : null;
+  let releaseBlock = null;
+  if (release && releaseInfo) {
+    const config = typeof loadReleaseConfig === "function" ? loadReleaseConfig() : null;
+    const listed = Boolean(config && config.whitelistSpeciesIds.map(Number).includes(Number(pet.pet_id)));
+    const whitelistButton = config ? el("button", {
+      type: "button", cls: "outline release-whitelist-button",
+      text: listed ? "移出物种保护白名单" : "本物种加入保护白名单",
+    }) : null;
+    if (whitelistButton) {
+      whitelistButton.addEventListener("click", () => {
+        const next = loadReleaseConfig();
+        const ids = new Set((next.whitelistSpeciesIds ?? []).map(Number));
+        if (ids.has(Number(pet.pet_id))) ids.delete(Number(pet.pet_id));
+        else ids.add(Number(pet.pet_id));
+        next.whitelistSpeciesIds = [...ids];
+        saveReleaseConfig(next);
+        evaluateRelease(petRows, petData, next);
+        // 加入白名单后该只会离开当前档位，切回全部视图免得它凭空消失。
+        const now = petRows.find(item => item.pet.guid === pet.guid)?.release?.tier;
+        if (releaseFilter && now !== releaseFilter) releaseFilter = "";
+        updatePetFilters();
+        renderPets();
+      });
+    }
+    releaseBlock = el("section", { cls: "pet-section pet-release" }, [
+      el("h4", { text: "放生评估" }),
+      el("div", { cls: "release-head" }, [
+        el("span", { cls: `release-chip ${releaseInfo.cls}` }, [
+          el("span", { cls: "release-dot", "data-tier": release.tier, "aria-hidden": "true" }),
+          el("span", { text: releaseInfo.label }),
+        ]),
+        ...(!release.reasons.length ? [el("span", { cls: "release-none", text: "无亮点冗余，可直接放生" })] : []),
+      ]),
+      ...(release.reasons.length ? [el("div", { cls: "release-reasons" }, release.reasons.map(reason =>
+        el("span", {
+          cls: "release-reason",
+          ...(reason.weak ? { "data-weak": "true", title: "辅助兜底条件，可自行斟酌" } : {}),
+          text: reason.text,
+        })))] : []),
+      ...(whitelistButton ? [el("div", { cls: "release-actions" }, [whitelistButton])] : []),
+    ]);
+  }
   const actions = el("div", { cls: "pet-actions" });
   if (species) {
     const speciesButton = el("button", { type: "button", cls: "outline", text: "查看物种图鉴" });
@@ -2024,6 +2494,7 @@ function renderPetDetail(row, { resetSections = false } = {}) {
     ]),
     ...(flags.length ? [el("div", { cls: "pet-flags" }, flags.map(flag =>
       el("span", { cls: "pet-flag", text: flag })))] : []),
+    ...(releaseBlock ? [releaseBlock] : []),
     el("section", { cls: "pet-section" }, [
       el("h4", { text: "个体资料" }),
       el("dl", { cls: "detail-info pet-individual-info" }, info.map(([name, value]) =>
@@ -2101,8 +2572,7 @@ function renderEvolutionChain(speciesId, { compact = false } = {}) {
     const id = String(step.id);
     const target = kiboById.get(id);
     const isCurrent = id === String(speciesId);
-    const art = el("img", { src: `./data/art/${id}.png`, alt: "", loading: "lazy", decoding: "async" });
-    art.addEventListener("error", () => art.remove());
+    const art = artImage(id);
     const content = [
       art,
       el("strong", { cls: "evo-name", text: target?.name ?? `#${id}` }),
@@ -2288,7 +2758,10 @@ function bindEvents() {
   setupPetMultiFilter("pets-assignment", "派驻状态", [
     ["home", "家园"], ["home-idle", "家园·无业"], ["ranch", "牧场"], ["unassigned", "未派驻"],
   ]);
+  setupPetSelect("pets-box");
+  setupPetSelect("pets-sort");
   byId("pets-box").addEventListener("change", event => selectPetBox(event.target.value));
+  setupPetReleaseFilter();
   byId("pets-detail-toggle").addEventListener("click", () => {
     petDetailCollapsed = !petDetailCollapsed;
     updatePetDetailVisibility(petRows.length > 0);
@@ -2300,7 +2773,10 @@ function bindEvents() {
   });
   byId("pets-house-prev").addEventListener("click", () => stepPetBox(-1));
   byId("pets-house-next").addEventListener("click", () => stepPetBox(1));
-  byId("pets-sort").addEventListener("change", renderPets);
+  byId("pets-sort").addEventListener("change", () => {
+    syncPetSelect("pets-sort");
+    renderPets();
+  });
   initPetFilterForm();
   const petFilterDialog = byId("pets-filter-dialog");
   const petFilterForm = byId("pets-filter-form");
@@ -2357,13 +2833,26 @@ function bindEvents() {
   const petSettingsDialog = byId("pets-settings-dialog");
   const petSettingsForm = byId("pets-settings-form");
   byId("pets-settings-open").addEventListener("click", openPetSettings);
+  byId("release-exempt-boxes").addEventListener("change", () => {
+    petSettingsForm.dataset.exemptBoxes = "edited";
+  });
+  const releaseSpeciesQuery = byId("release-species-query");
+  releaseSpeciesQuery.addEventListener("input", renderReleaseSpeciesResults);
+  releaseSpeciesQuery.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    byId("release-species-results").querySelector("button:enabled")?.focus();
+  });
   byId("pets-settings-reset").addEventListener("click", () => {
     petSettingsForm.elements.namedItem("detailDefault").value = "collapsed";
+    const artInput = petSettingsForm.elements.namedItem("artStyle");
+    if (artInput) artInput.value = "hd";
     const defaults = defaultPetDetailSections();
     for (const [key] of petDetailSectionDefs) {
       const input = petSettingsForm.elements.namedItem(key);
       if (input) input.checked = defaults[key];
     }
+    if (typeof defaultReleaseConfig === "function") fillReleaseSettings(petSettingsForm, defaultReleaseConfig());
   });
   petSettingsForm.addEventListener("submit", event => {
     event.preventDefault();
@@ -2375,6 +2864,41 @@ function bindEvents() {
       next[key] = Boolean(petSettingsForm.elements.namedItem(key)?.checked);
     }
     petDetailSections = next;
+    const nextArtStyle = petSettingsForm.elements.namedItem("artStyle")?.value === "pixel" ? "pixel" : "hd";
+    const artStyleChanged = nextArtStyle !== petArtStyle;
+    petArtStyle = nextArtStyle;
+    try {
+      localStorage.setItem(petArtStyleKey, petArtStyle);
+    } catch {
+      // 保存失败时仅本次会话生效。
+    }
+    if (typeof loadReleaseConfig === "function") {
+      const releaseConfig = loadReleaseConfig();
+      for (const name of ["minGradeRank", "laborTopN", "matchedTalentLaborTopN"]) {
+        const value = Number(petSettingsForm.elements.namedItem(name)?.value);
+        if (Number.isFinite(value) && value > 0) releaseConfig[name] = value;
+      }
+      const speedPercent = petSettingsForm.elements.minMountSpeedPercent.valueAsNumber;
+      if (Number.isFinite(speedPercent)) releaseConfig.minMountSpeedCoeff = Math.round(speedPercent * 100);
+      for (const name of ["protectStarters", "protectSSDim", "protectDoubleS", "protectFastestPerMount", "keepOnePerSpecies"]) {
+        const input = petSettingsForm.elements.namedItem(name);
+        if (input) releaseConfig[name] = Boolean(input.checked);
+      }
+      releaseConfig.whitelistSpeciesIds = [...releaseWhitelistDraft];
+      if (petSettingsForm.dataset.exemptBoxes === "reset") releaseConfig.exemptBoxes = null;
+      if (petSettingsForm.dataset.exemptBoxes === "edited") {
+        const checked = Array.from(
+          petSettingsForm.querySelectorAll('input[name="exemptBox"]:checked'), input => input.value);
+        const autoExempt = petBoxes
+          .filter(item => releaseBoxExempt(item.name, defaultReleaseConfig()))
+          .map(item => item.name);
+        const sameAsAuto = checked.length === autoExempt.length &&
+          checked.every(name => autoExempt.includes(name));
+        releaseConfig.exemptBoxes = sameAsAuto ? null : checked;
+      }
+      saveReleaseConfig(releaseConfig);
+      if (typeof evaluateRelease === "function") evaluateRelease(petRows, petData, releaseConfig);
+    }
     try {
       localStorage.setItem(petDetailCollapsedKey, petDetailDefaultCollapsed ? "1" : "0");
       localStorage.setItem(petDetailSectionsKey, JSON.stringify(petDetailSections));
@@ -2382,9 +2906,16 @@ function bindEvents() {
       // Settings still apply for the current session.
     }
     petSettingsDialog.close();
-    const current = petRows.find(row => row.pet.guid === selectedGuid) ?? null;
-    if (current) renderPetDetail(current, { resetSections: true });
-    else updatePetDetailVisibility(petRows.length > 0);
+    if (petRows.length) {
+      updatePetFilters();
+      renderPets();
+      // 展开/收起偏好刚变，详情需要按新默认重建一次。
+      const current = petRows.find(row => row.pet.guid === selectedGuid) ?? null;
+      if (current) renderPetDetail(current, { resetSections: true });
+    } else {
+      updatePetDetailVisibility(false);
+    }
+    if (artStyleChanged && rows.length) renderResults();
     if (wasCollapsed !== petDetailCollapsed && petRows.length > 0) {
       if (petDetailCollapsed) {
         enterView(byId("pets-cards"), { opacity: .8, duration: motionSwap });
@@ -2546,6 +3077,7 @@ async function start() {
   for (const chain of evolutions.chains ?? []) {
     for (const node of chain) evolutionById.set(String(node.id), chain);
   }
+  if (typeof setReleaseStarterFamilies === "function") setReleaseStarterFamilies(evolutionById);
   const flisLandmarks = mergeFlisLandmarks(flis.landmarks, landmarks[flisMapId].points);
   landmarks[flisMapId].points = flisLandmarks;
   for (const id of new Set([...Object.keys(points), ...Object.keys(flis.captures)])) {

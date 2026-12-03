@@ -6,6 +6,7 @@
   <title>KiboBox</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
+  <script src="./release.js" defer></script>
 </head>
 <body>
   <header class="top shell">
@@ -99,6 +100,7 @@
           </label>
           <details id="pets-element" class="pets-multi-filter"></details>
           <select id="pets-box" aria-label="小屋"><option value="">全部小屋</option></select>
+          <details id="pets-release" class="pets-multi-filter pets-release-filter"></details>
           <details id="pets-assignment" class="pets-multi-filter"></details>
           <select id="pets-sort" aria-label="排序">
             <option value="box">小屋顺序</option>
@@ -159,6 +161,15 @@
           </div>
         </fieldset>
         <fieldset class="pets-settings-group">
+          <legend>奇波图标</legend>
+          <div class="pets-settings-detail-mode" role="radiogroup" aria-label="奇波图标风格">
+            <span class="pets-settings-primary">图标风格：</span>
+            <label><input type="radio" name="artStyle" value="hd">高清风</label>
+            <label><input type="radio" name="artStyle" value="pixel">像素风</label>
+          </div>
+          <p class="dialog-hint">像素风使用 8-bit 风格的小图标；个别形态没有像素素材时会自动沿用高清图。</p>
+        </fieldset>
+        <fieldset class="pets-settings-group">
           <legend>详情卡片</legend>
           <div class="pets-settings-detail-mode" role="radiogroup" aria-label="奇波详情卡片默认状态">
             <span class="pets-settings-primary">奇波详情卡片：</span>
@@ -167,6 +178,33 @@
           </div>
           <p class="dialog-hint">勾选希望在详情卡片中默认展开的区块，未勾选的将默认收起。</p>
           <div id="pets-settings-sections" class="pets-settings-list"></div>
+        </fieldset>
+        <fieldset class="pets-settings-group">
+          <legend>放生助手</legend>
+          <p class="dialog-hint" id="release-rule-summary"></p>
+          <div class="release-settings-grid">
+            <label>总评保护门槛<input type="number" name="minGradeRank" min="1" max="9" step="1"></label>
+            <label>工种保护前 N<input type="number" name="laborTopN" min="1" max="50" step="1"></label>
+            <label>对口天赋前 N<input type="number" name="matchedTalentLaborTopN" min="1" max="50" step="1"></label>
+            <label>坐骑移速系数（%）<input type="number" name="minMountSpeedPercent" min="100" max="200" step="0.01" aria-describedby="release-speed-hint"></label>
+          </div>
+          <p class="dialog-hint" id="release-speed-hint">达到此百分比的可骑乘奇波会获得保护。游戏面板上的「骑乘速度」是另一项数值。</p>
+          <div class="release-settings-toggles">
+            <label><input type="checkbox" name="protectStarters"> 御四家全进化链保护</label>
+            <label><input type="checkbox" name="protectSSDim"> SS/SSS 资质保护</label>
+            <label><input type="checkbox" name="protectDoubleS"> 双 S 资质保护</label>
+            <label><input type="checkbox" name="protectFastestPerMount"> 同种最快坐骑保护</label>
+            <label><input type="checkbox" name="keepOnePerSpecies"> 物种独苗保底</label>
+          </div>
+          <p class="pets-settings-primary">免检小屋（勾选后整箱硬保护）</p>
+          <div id="release-exempt-boxes" class="pets-settings-list"></div>
+          <p class="pets-settings-primary" id="release-whitelist-label">物种保护白名单</p>
+          <p class="dialog-hint" id="release-whitelist-hint">保存后，该物种的所有个体都会进入硬保护，包括之后捕获的个体。</p>
+          <label class="search release-species-search"><span class="search-icon" aria-hidden="true"></span>
+            <input id="release-species-query" type="search" aria-label="搜索要保护的物种" aria-describedby="release-whitelist-hint" placeholder="搜索物种名称或图鉴编号" autocomplete="off">
+          </label>
+          <div id="release-species-results" class="release-species-results" role="group" aria-label="匹配的物种" hidden></div>
+          <div id="release-whitelist" class="release-whitelist" aria-labelledby="release-whitelist-label" aria-live="polite"></div>
         </fieldset>
       </div>
       <footer class="dialog-actions"><button type="button" class="quiet" id="pets-settings-reset">恢复默认</button><button class="primary" type="submit">保存设置</button></footer>
