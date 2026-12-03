@@ -6,8 +6,8 @@
 
 ## 快速开始
 
-1. 前往 [GitHub Releases](https://github.com/kato-megumi-0923/KiboBox/releases/latest) 下载最新的 Windows x64 压缩包并解压。
-2. 双击运行解压后的 EXE（需要系统已安装 Microsoft Edge WebView2 Runtime，Windows 10/11 通常已自带）。
+1. 前往 [GitHub Releases](https://github.com/kato-megumi-0923/KiboBox/releases/latest) 下载最新的 Windows x64 单文件 EXE。
+2. 直接双击运行（无需安装；需要系统已安装 Microsoft Edge WebView2 Runtime，Windows 10/11 通常已自带）。
 3. 如需查看自己的奇波：进入 **「我的奇波 → 设置 → 数据来源」** 选择本地导出的 `pets.json`。软件会自动记住路径，开启 **「实时」** 后每 2 秒自动检测文件变更并同步更新。
 
 窗口标题与页眉会显示当前版本和构建日期，例如 `KiboBox 0.3.2 · 20261203`。
