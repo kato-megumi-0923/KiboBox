@@ -3179,7 +3179,20 @@ function bindEvents() {
   });
 }
 
+function applyBuildVersion() {
+  const info = window.kiboVersion;
+  const display = info?.display || info?.version;
+  if (!display) return;
+  document.title = `KiboBox ${display}`;
+  const badge = byId("app-version");
+  if (badge) {
+    badge.textContent = display;
+    if (info.build) badge.title = `构建日期 ${info.build}`;
+  }
+}
+
 async function start() {
+  applyBuildVersion();
   if (window.kiboMotion) {
     const motion = window.kiboMotion;
     const style = document.documentElement.style;

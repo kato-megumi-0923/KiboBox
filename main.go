@@ -19,6 +19,26 @@ import (
 //go:embed web
 var frontend embed.FS
 
+// buildInfo 由 build.ps1 在编译前写入 web/version.json，包含版本号与构建日期。
+type buildInfo struct {
+	Version string `json:"version"`
+	Build   string `json:"build"`
+	Display string `json:"display"`
+}
+
+func loadBuildInfo() buildInfo {
+	fallback := buildInfo{Version: "0.3.2", Display: "0.3.2"}
+	raw, err := frontend.ReadFile("web/version.json")
+	if err != nil {
+		return fallback
+	}
+	var info buildInfo
+	if json.Unmarshal(raw, &info) != nil || info.Display == "" {
+		return fallback
+	}
+	return info
+}
+
 type filterSetting struct {
 	Name    string `json:"name"`
 	Visible bool   `json:"visible"`
@@ -59,13 +79,15 @@ func webSpring(spring ui.SpringOptions) (string, int64) {
 	return "linear(" + strings.Join(samples, ",") + ")", duration.Milliseconds()
 }
 
-func preload() string {
+func preload(build buildInfo) string {
 	// Use the same Snappy preset and tileSpring settings as MyGo's native gallery.
 	snappy, snappyDuration := webSpring(ui.Snappy.Spring)
 	gallery, galleryDuration := webSpring(ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.12})
 	return previousLayout() + fmt.Sprintf(
-		"window.kiboMotion = {snappy: %q, snappyDuration: %d, gallery: %q, galleryDuration: %d};",
+		"window.kiboMotion = {snappy: %q, snappyDuration: %d, gallery: %q, galleryDuration: %d};"+
+			"window.kiboVersion = {version: %q, build: %q, display: %q};",
 		snappy, snappyDuration, gallery, galleryDuration,
+		build.Version, build.Build, build.Display,
 	)
 }
 
@@ -97,13 +119,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	build := loadBuildInfo()
 	mygo.SetFrontend(site)
 	mygo.App.SetName("KiboBox")
 	mygo.Bind(IconSettings{})
 	mygo.Bind(PetLibrary{})
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:           "KiboBox",
+			Title:           "KiboBox " + build.Display,
 			Width:           1260,
 			Height:          900,
 			MinWidth:        700,
@@ -111,7 +134,7 @@ func main() {
 			StateKey:        "catalog",
 			BackgroundColor: "#f4f4f6",
 			URL:             "/",
-			Page:            mygo.PageOptions{PreloadScript: preload()},
+			Page:            mygo.PageOptions{PreloadScript: preload(build)},
 		})
 	})
 	if err := mygo.App.Run(); err != nil {
