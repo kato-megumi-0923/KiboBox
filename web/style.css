@@ -676,3 +676,23 @@ button.evo-node:hover { border-color: var(--muted); background: var(--hover); tr
 .filter-multi .option-row { display: flex; align-items: center; gap: 7px; min-height: 30px; color: var(--ink); font-size: 13px; }
 .filter-multi .multi-clear { grid-column: 1 / -1; margin-top: 4px; }
 .filter-multi .multi-empty { grid-column: 1 / -1; margin: 6px 0; font-size: 12px; color: var(--muted); }
+.filter-multi { position: relative; }
+.filter-multi::details-content {
+  content-visibility: hidden;
+  transition: content-visibility 150ms allow-discrete;
+}
+.filter-multi[open]::details-content { content-visibility: visible; }
+.filter-multi .multi-options {
+  position: absolute; z-index: 5; inset: calc(100% + 4px) 0 auto;
+  margin: 0; max-height: var(--menu-height, 240px); box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(-4px); pointer-events: none;
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+.filter-multi[data-opens-up="true"] .multi-options { inset: auto 0 calc(100% + 4px); transform: translateY(4px); }
+.filter-multi.is-single .multi-options { grid-template-columns: 1fr; }
+.filter-multi[open] .multi-options {
+  z-index: 6; opacity: 1; transform: translateY(0); pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .filter-multi::details-content { transition: none; }
+}

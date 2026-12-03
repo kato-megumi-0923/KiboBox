@@ -178,7 +178,7 @@
       <div class="dialog-scroll pets-filter-fields">
         <fieldset>
           <legend>评级与好感</legend>
-          <label>S 级及以上数量<select name="high" aria-label="S 级及以上数量"><option value="">不限</option></select></label>
+          <div id="pets-high-filter"></div>
           <label>最低好感等级<input name="favor" type="number" min="1" step="1" placeholder="不限"></label>
           <div id="pets-rank-filters" class="pets-filter-fields"></div>
         </fieldset>
@@ -219,7 +219,7 @@
             <label><input type="checkbox" name="special" value="异色">异色</label>
             <label><input type="checkbox" name="special" value="闪光">闪光</label>
           </div>
-          <label>多选时<select name="specialMode"><option value="any">满足任一</option><option value="all">同时满足</option></select></label>
+          <div id="pets-special-mode-filter"></div>
         </fieldset>
       </div>
       <footer class="dialog-actions"><button type="button" class="quiet" id="pets-filter-clear">清空条件</button><button class="primary" type="submit">应用筛选</button></footer>

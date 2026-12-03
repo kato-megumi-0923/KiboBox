@@ -87,7 +87,12 @@ const petDetailSectionDefs = [
 const pages = ["pets", "catalog", "counter"];
 const elementOrder = ["火", "水", "冰", "风", "木", "地", "雷", "光", "暗", "无"];
 const sixDimOrder = ["生命", "攻击", "防御", "暴击率", "破韧值", "超限强度"];
-const petMultiFields = { labor: "全部工种", talent: "全部天赋", mount: "全部骑乘" };
+const petMultiFields = {
+  labor: "全部工种",
+  talent: "全部天赋",
+  mount: "全部骑乘",
+  ...Object.fromEntries(sixDimOrder.map(name => [name, "不限"])),
+};
 const comprehensionRanks = ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"];
 const elementCounter = [
   ["火", ["木", "冰"], ["地", "水"]],
@@ -1513,19 +1518,46 @@ function stepPetBox(direction) {
 }
 
 function initPetFilterForm() {
-  const form = byId("pets-filter-form");
-  form.elements.high.replaceChildren(
-    new Option("不限", ""),
-    ...Array.from({ length: sixDimOrder.length }, (_, index) => new Option(`至少 ${index + 1} 项`, String(index + 1))),
-  );
-  const rankChoices = [...comprehensionRanks].reverse();
-  byId("pets-rank-filters").replaceChildren(...sixDimOrder.map(name => el("label", {}, [
-    document.createTextNode(`${name}最低评级`),
-    el("select", { name, "aria-label": `${name}最低评级` }, [
-      new Option("不限", ""),
-      ...rankChoices.map(rank => new Option(rank, rank)),
-    ]),
-  ])));
+  for (const [host, name, label, choices] of [
+    ["pets-high-filter", "high", "S 级及以上数量", [
+      ["", "不限"],
+      ...sixDimOrder.map((_, index) => [String(index + 1), `至少 ${index + 1} 项`]),
+    ]],
+    ["pets-special-mode-filter", "specialMode", "多选时", [["any", "满足任一"], ["all", "同时满足"]]],
+  ]) {
+    const labelId = `${host}-label`;
+    const valueId = `${host}-value`;
+    const options = choices.map(([value, text], index) => {
+      const input = el("input", { type: "radio", name, value });
+      input.defaultChecked = index === 0;
+      return el("label", { cls: "option-row" }, [input, el("span", { text })]);
+    });
+    byId(host).replaceChildren(el("div", { cls: "filter-multi-field" }, [
+      el("span", { id: labelId, text: label }),
+      el("details", { cls: "filter-multi is-single", "data-field": name }, [
+        el("summary", { cls: "outline", "aria-labelledby": `${labelId} ${valueId}` }, [
+          el("span", { cls: "multi-value", id: valueId, text: choices[0][1] }),
+        ]),
+        el("div", { cls: "multi-options", role: "group", "aria-labelledby": labelId }, options),
+      ]),
+    ]));
+  }
+  byId("pets-rank-filters").replaceChildren(...sixDimOrder.map((name, index) => {
+    const labelId = `pet-rank-label-${index}`;
+    const valueId = `pet-rank-value-${index}`;
+    return el("div", { cls: "filter-multi-field" }, [
+      el("span", { id: labelId, text: `${name}评级` }),
+      el("details", { cls: "filter-multi", "data-field": name }, [
+        el("summary", { cls: "outline", "aria-labelledby": `${labelId} ${valueId}` }, [
+          el("span", { cls: "multi-value", id: valueId, text: petMultiFields[name] }),
+        ]),
+        el("div", { cls: "multi-options", role: "group", "aria-labelledby": labelId }),
+      ]),
+    ]);
+  }));
+  for (const menu of byId("pets-filter-form").querySelectorAll(".filter-multi")) {
+    menu.setAttribute("name", "pet-filter-menu");
+  }
 }
 
 function updatePetFilterDependencies() {
@@ -1558,9 +1590,11 @@ function readPetFilters(form) {
 }
 
 function updateFilterMultiSummary(details) {
-  const selected = [...details.querySelectorAll("input:checked")].map(input => input.value);
-  details.querySelector(".multi-value").textContent = selected.length ? selected.join("、") : petMultiFields[details.dataset.field];
-  details.dataset.active = String(selected.length > 0);
+  const selected = [...details.querySelectorAll("input:checked")];
+  details.querySelector(".multi-value").textContent = selected.length
+    ? selected.map(input => input.nextElementSibling.textContent).join("、")
+    : petMultiFields[details.dataset.field];
+  details.dataset.active = String(selected.some(input => input.type === "checkbox" || !input.defaultChecked));
 }
 
 function fillFilterMulti(form, name, options) {
@@ -1595,12 +1629,19 @@ function openPetFilters() {
     talent: [...new Set([...petRows.flatMap(row => row.talents.map(item => item.name)), ...(petFilters.talent ?? [])])].sort(compareText.compare),
     mount: [...new Set([...rows.flatMap(row => row.facets.骑乘类型 ?? []), ...(petFilters.mount ?? [])])].sort(compareText.compare),
   };
+  const rankChoices = [...comprehensionRanks].reverse();
+  for (const name of sixDimOrder) values[name] = rankChoices;
   for (const [name, options] of Object.entries(values)) fillFilterMulti(form, name, options);
   for (const field of form.elements) {
     if (!field.name || petMultiFields[field.name]) continue;
     if (field.type === "checkbox") field.checked = petFilters.special?.includes(field.value) ?? false;
+    else if (field.type === "radio") {
+      const value = petFilters[field.name];
+      field.checked = value == null ? field.defaultChecked : field.value === value;
+    }
     else if (petFilters[field.name] != null) field.value = petFilters[field.name];
   }
+  for (const menu of form.querySelectorAll(".is-single")) updateFilterMultiSummary(menu);
   updatePetFilterDependencies();
   openDialog(byId("pets-filter-dialog"));
 }
@@ -1621,7 +1662,7 @@ function applyPetFilters(filters) {
   if (filters.high) chip(["high"], `至少 ${filters.high} 项 S+`);
   if (filters.favor) chip(["favor"], `好感 ≥ Lv.${filters.favor}`);
   for (const name of sixDimOrder) {
-    if (filters[name]) chip([name], filters[name] === "SSS" ? `${name} SSS` : `${name} ≥ ${filters[name]}`);
+    if (filters[name]?.length) chip([name], `${name} ${filters[name].join("、")}`);
   }
   if (filters.labor?.length) chip(["labor", "laborScore"], `${filters.labor.join("、")}${filters.laborScore ? ` ≥ ${filters.laborScore}` : ""}`);
   if (filters.talent?.length) chip(["talent", "talentLevel"], `${filters.talent.join("、")}${filters.talentLevel ? ` ≥ Lv.${filters.talentLevel}` : ""}`);
@@ -1659,8 +1700,8 @@ function matchesPetFilters(row, filters) {
   const hasMinimum = (value, minimum) => !minimum || (value != null && Number(value) >= Number(minimum));
   const sCount = six.filter(item => gradeOrder.indexOf(item.grade) >= gradeOrder.indexOf("S")).length;
   if (!hasMinimum(sCount, filters.high) || !hasMinimum(pet.favor_lv, filters.favor)) return false;
-  if (!sixDimOrder.every(name => !filters[name] ||
-    gradeOrder.indexOf(six.find(item => item.name === name)?.grade) >= gradeOrder.indexOf(filters[name]))) return false;
+  if (!sixDimOrder.every(name => !filters[name]?.length ||
+    filters[name].includes(six.find(item => item.name === name)?.grade))) return false;
   if (filters.labor?.length) {
     const minimum = Number(filters.laborScore) || 0;
     const scores = filters.labor.map(name => petLaborScore(row, name)).filter(value => value != null);
@@ -2263,13 +2304,38 @@ function bindEvents() {
   initPetFilterForm();
   const petFilterDialog = byId("pets-filter-dialog");
   const petFilterForm = byId("pets-filter-form");
+  const filterScroller = petFilterForm.querySelector(".dialog-scroll");
+  petFilterDialog.addEventListener("click", event => {
+    const openMenu = petFilterForm.querySelector(".filter-multi[open]");
+    if (openMenu && !openMenu.contains(event.target)) openMenu.open = false;
+    const summary = event.target.closest(".filter-multi > summary");
+    if (!summary || summary.parentElement.open) return;
+    const menu = summary.parentElement;
+    const anchor = summary.getBoundingClientRect();
+    const viewport = filterScroller.getBoundingClientRect();
+    const above = anchor.top - viewport.top - 8;
+    const below = viewport.bottom - anchor.bottom - 8;
+    const opensUp = below < 240 && above > below;
+    menu.dataset.opensUp = String(opensUp);
+    menu.style.setProperty("--menu-height", `${Math.max(0, Math.min(240, opensUp ? above : below))}px`);
+  });
+  petFilterDialog.addEventListener("cancel", event => {
+    const openMenu = petFilterForm.querySelector(".filter-multi[open]");
+    if (!openMenu) return;
+    event.preventDefault();
+    openMenu.open = false;
+    openMenu.querySelector("summary").focus();
+  });
+  petFilterDialog.addEventListener("close", () => {
+    const openMenu = petFilterForm.querySelector(".filter-multi[open]");
+    if (openMenu) openMenu.open = false;
+  });
   byId("pets-filter-open").addEventListener("click", openPetFilters);
   petFilterForm.addEventListener("change", event => {
-    if (petMultiFields[event.target.name]) {
-      const details = event.target.closest(".filter-multi");
-      if (details) updateFilterMultiSummary(details);
-      updatePetFilterDependencies();
-    }
+    const menu = event.target.closest(".filter-multi");
+    if (!menu) return;
+    updateFilterMultiSummary(menu);
+    updatePetFilterDependencies();
   });
   byId("pets-filter-clear").addEventListener("click", () => {
     petFilterForm.reset();
