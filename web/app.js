@@ -1101,6 +1101,11 @@ const iconFrameCount = 8;
 const iconFrameMs = 100;
 const iconTimers = new WeakMap();
 const iconFrameCache = new Map();
+const iconSeq = new WeakMap();
+
+function iconMotionAllowed() {
+  return !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function iconStem(id, color) {
   const skin = Number(color) > 0 ? `_s${Number(color)}` : "";
@@ -1130,12 +1135,16 @@ function preloadIconFrames(stem) {
   return task;
 }
 
-// 选中即持续循环播放；同一图标重复调用不会叠加定时器。
-function playPetIcon(image) {
-  if (petArtStyle !== "pixel") return;
+// 只播预载确认存在的帧：盲切 1..8 遇到缺帧会触发 error，把像素图降级成高清图。
+async function playPetIcon(image) {
+  if (petArtStyle !== "pixel" || !iconMotionAllowed()) return;
   const stem = image.dataset.icon;
   if (!stem || iconTimers.has(image)) return;
-  const frames = iconFrameList(stem);
+  const seq = (iconSeq.get(image) ?? 0) + 1;
+  iconSeq.set(image, seq);
+  const frames = await preloadIconFrames(stem);
+  if (iconSeq.get(image) !== seq || iconTimers.has(image)) return;
+  if (frames.length < 2 || !image.isConnected || image.dataset.icon !== stem) return;
   let next = 1 % frames.length;
   const timer = setInterval(() => {
     if (!image.isConnected || image.dataset.icon !== stem) {
@@ -1147,10 +1156,10 @@ function playPetIcon(image) {
     next = (next + 1) % frames.length;
   }, iconFrameMs);
   iconTimers.set(image, timer);
-  preloadIconFrames(stem);
 }
 
 function stopPetIcon(image) {
+  iconSeq.set(image, (iconSeq.get(image) ?? 0) + 1);
   const timer = iconTimers.get(image);
   if (!timer) return;
   clearInterval(timer);
@@ -1159,16 +1168,31 @@ function stopPetIcon(image) {
   if (stem && image.isConnected) image.src = iconUrl(stem);
 }
 
-// 列表里只有当前选中的那只在播，其余回到首帧。
+// 该图标当前是否处于「应该播放」的状态（选中卡片 / 展开的详情大图）。
+function shouldPlayIcon(image) {
+  const card = image.closest(".pet-card");
+  if (card) return card.getAttribute("aria-pressed") === "true";
+  if (image.closest(".pet-hero-art")) return !byId("pets-detail").hidden;
+  return false;
+}
+
+// 列表里只有当前选中的那只在播，其余回到首帧；详情大图一并跟上。
 function syncCardPlayback() {
   if (page !== "pets") return;
   const cards = byId("pets-cards");
-  if (!cards) return;
-  for (const card of cards.querySelectorAll(".pet-card")) {
-    const image = card.querySelector("img[data-icon]");
-    if (!image) continue;
-    if (card.getAttribute("aria-pressed") === "true") playPetIcon(image);
-    else stopPetIcon(image);
+  if (cards) {
+    for (const card of cards.querySelectorAll(".pet-card")) {
+      const image = card.querySelector("img[data-icon]");
+      if (!image) continue;
+      if (card.getAttribute("aria-pressed") === "true") playPetIcon(image);
+      else stopPetIcon(image);
+    }
+  }
+  const detail = byId("pets-detail");
+  const hero = detail.querySelector(".pet-hero-art img[data-icon]");
+  if (hero) {
+    if (!detail.hidden) playPetIcon(hero);
+    else stopPetIcon(hero);
   }
 }
 
@@ -1193,6 +1217,8 @@ function artImage(id, { alt = "", lazy = true, color = 0 } = {}) {
       stage = 2;
       image.dataset.icon = String(id);
       image.src = iconUrl(id);
+      // 异色不存在时回退到基础配色，若它正处于选中态要接着播基础帧。
+      if (shouldPlayIcon(image)) playPetIcon(image);
       return;
     }
     if (stage === 2) {
