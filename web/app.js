@@ -1137,7 +1137,8 @@ function preloadIconFrames(stem) {
 
 // 只播预载确认存在的帧：盲切 1..8 遇到缺帧会触发 error，把像素图降级成高清图。
 async function playPetIcon(image) {
-  if (petArtStyle !== "pixel" || !iconMotionAllowed()) return;
+  // 隐藏页（图鉴/属性页）里的详情大图不该开定时器，统一在这里把关。
+  if (page !== "pets" || petArtStyle !== "pixel" || !iconMotionAllowed()) return;
   const stem = image.dataset.icon;
   if (!stem || iconTimers.has(image)) return;
   const seq = (iconSeq.get(image) ?? 0) + 1;
