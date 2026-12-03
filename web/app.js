@@ -1043,6 +1043,9 @@ function setPage(name, focus = false) {
   byId("view-catalog").hidden = page !== "catalog";
   byId("view-pets").hidden = page !== "pets";
   byId("view-counter").hidden = page !== "counter";
+  // 动画只在「我的奇波」页跑，切走时停掉，避免隐藏页面在后台持续换图。
+  if (page === "pets") syncCardPlayback();
+  else stopAllPetIcons();
   if (previous !== page) {
     const direction = Math.sign(pages.indexOf(page) - pages.indexOf(previous));
     enterView(byId(`view-${page}`), { x: 16 * direction, opacity: .28, duration: motionPage });
@@ -1093,22 +1096,110 @@ function loadPetArtStyle() {
   }
 }
 
-// 像素图按 pet_id 存放；缺失时自动回退到高清图，避免出现空白。
-function artImage(id, { alt = "", lazy = true } = {}) {
+// 像素图标库：每套配色 8 帧（100ms），按 pet.color 选套；缺失时回退基础配色 → 高清图。
+const iconFrameCount = 8;
+const iconFrameMs = 100;
+const iconTimers = new WeakMap();
+const iconFrameCache = new Map();
+
+function iconStem(id, color) {
+  const skin = Number(color) > 0 ? `_s${Number(color)}` : "";
+  return `${id}${skin}`;
+}
+
+function iconUrl(stem, frame = 1) {
+  return `./data/art-pixel/${stem}${frame > 1 ? `_v${frame}` : ""}.png`;
+}
+
+function iconFrameList(stem) {
+  return Array.from({ length: iconFrameCount }, (_, index) => iconUrl(stem, index + 1));
+}
+
+// 只做「尽量预载」：onload 计数比 img.decode() 在 WebView2 上更稳。
+// 预载失败也照常播放，靠字符串路径切帧，最多首帧闪一下白。
+function preloadIconFrames(stem) {
+  if (iconFrameCache.has(stem)) return iconFrameCache.get(stem);
+  const urls = iconFrameList(stem);
+  const task = Promise.all(urls.map(url => new Promise(resolve => {
+    const probe = new Image();
+    probe.onload = () => resolve(url);
+    probe.onerror = () => resolve(null);
+    probe.src = url;
+  }))).then(list => list.filter(Boolean));
+  iconFrameCache.set(stem, task);
+  return task;
+}
+
+// 选中即持续循环播放；同一图标重复调用不会叠加定时器。
+function playPetIcon(image) {
+  if (petArtStyle !== "pixel") return;
+  const stem = image.dataset.icon;
+  if (!stem || iconTimers.has(image)) return;
+  const frames = iconFrameList(stem);
+  let next = 1 % frames.length;
+  const timer = setInterval(() => {
+    if (!image.isConnected || image.dataset.icon !== stem) {
+      clearInterval(timer);
+      iconTimers.delete(image);
+      return;
+    }
+    image.src = frames[next];
+    next = (next + 1) % frames.length;
+  }, iconFrameMs);
+  iconTimers.set(image, timer);
+  preloadIconFrames(stem);
+}
+
+function stopPetIcon(image) {
+  const timer = iconTimers.get(image);
+  if (!timer) return;
+  clearInterval(timer);
+  iconTimers.delete(image);
+  const stem = image.dataset.icon;
+  if (stem && image.isConnected) image.src = iconUrl(stem);
+}
+
+// 列表里只有当前选中的那只在播，其余回到首帧。
+function syncCardPlayback() {
+  if (page !== "pets") return;
+  const cards = byId("pets-cards");
+  if (!cards) return;
+  for (const card of cards.querySelectorAll(".pet-card")) {
+    const image = card.querySelector("img[data-icon]");
+    if (!image) continue;
+    if (card.getAttribute("aria-pressed") === "true") playPetIcon(image);
+    else stopPetIcon(image);
+  }
+}
+
+function stopAllPetIcons() {
+  for (const image of document.querySelectorAll("img[data-icon]")) stopPetIcon(image);
+}
+
+function artImage(id, { alt = "", lazy = true, color = 0 } = {}) {
   const pixel = petArtStyle === "pixel";
+  const stem = iconStem(id, color);
   const image = el("img", {
-    src: pixel ? `./data/art-pixel/${id}.png` : `./data/art/${id}.png`,
+    src: pixel ? iconUrl(stem) : `./data/art/${id}.png`,
     alt,
     loading: lazy ? "lazy" : "eager",
     decoding: "async",
-    ...(pixel ? { "data-art": "pixel" } : {}),
+    ...(pixel ? { "data-art": "pixel", "data-icon": stem } : {}),
   });
-  let retried = false;
+  // 回退顺序：异色配色 → 基础配色 → 高清图
+  let stage = !pixel ? 0 : stem !== String(id) ? 1 : 2;
   image.addEventListener("error", () => {
-    if (pixel && !retried) {
-      retried = true;
-      image.src = `./data/art/${id}.png`;
+    if (stage === 1) {
+      stage = 2;
+      image.dataset.icon = String(id);
+      image.src = iconUrl(id);
+      return;
+    }
+    if (stage === 2) {
+      stage = 3;
+      image.removeAttribute("data-icon");
       image.removeAttribute("data-art");
+      image.src = `./data/art/${id}.png`;
       return;
     }
     image.remove();
@@ -1117,7 +1208,7 @@ function artImage(id, { alt = "", lazy = true } = {}) {
 }
 
 function petArt(pet) {
-  return artImage(pet.pet_id);
+  return artImage(pet.pet_id, { color: pet.color });
 }
 
 function panelValue(panel, attr) {
@@ -1187,6 +1278,11 @@ function updatePetDetailVisibility(available) {
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.textContent = expanded ? "收起详情" : "展开详情";
   byId("pets-detail").hidden = !expanded;
+  const hero = byId("pets-detail").querySelector(".pet-hero-art img[data-icon]");
+  if (hero) {
+    if (expanded) playPetIcon(hero);
+    else stopPetIcon(hero);
+  }
 }
 
 function renderPetsEmpty() {
@@ -2103,6 +2199,7 @@ function renderPets() {
     ? found.map(renderPetCard)
     : [petNotice("没有符合条件的奇波", emptyHint)]));
   renderPetDetail(found.find(row => row.pet.guid === selectedGuid) ?? null);
+  syncCardPlayback();
 }
 
 function comprehensionGrade(level, rankNames) {
@@ -2206,6 +2303,7 @@ function renderPetCard(row) {
     }
     const changed = byId("pets-detail").dataset.petGuid !== String(pet.guid);
     renderPetDetail(row);
+    syncCardPlayback();
     if (changed && !petDetailCollapsed) enterView(byId("pets-detail"), { y: 6, opacity: .75, duration: motionSwap });
     if (!petDetailCollapsed && matchMedia("(max-width: 790px)").matches) {
       byId("pets-detail").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2560,6 +2658,10 @@ function renderPetDetail(row, { resetSections = false } = {}) {
     )] : [el("p", { cls: "pet-hint", text: "图鉴里还没有收录这只奇波，只显示导出文件中的字段。" })]),
     ...(actions.children.length ? [actions] : []),
   );
+  if (!petDetailCollapsed) {
+    const heroImage = host.querySelector(".pet-hero-art img[data-icon]");
+    if (heroImage) playPetIcon(heroImage);
+  }
 }
 
 function renderEvolutionChain(speciesId, { compact = false } = {}) {
@@ -2867,6 +2969,7 @@ function bindEvents() {
     const nextArtStyle = petSettingsForm.elements.namedItem("artStyle")?.value === "pixel" ? "pixel" : "hd";
     const artStyleChanged = nextArtStyle !== petArtStyle;
     petArtStyle = nextArtStyle;
+    if (artStyleChanged) stopAllPetIcons();
     try {
       localStorage.setItem(petArtStyleKey, petArtStyle);
     } catch {
