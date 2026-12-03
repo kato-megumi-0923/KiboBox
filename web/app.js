@@ -1090,9 +1090,9 @@ function renderCounter() {
 
 function loadPetArtStyle() {
   try {
-    return localStorage.getItem(petArtStyleKey) === "pixel" ? "pixel" : "hd";
+    return localStorage.getItem(petArtStyleKey) === "hd" ? "hd" : "pixel";
   } catch {
-    return "hd";
+    return "pixel";
   }
 }
 
@@ -2948,7 +2948,7 @@ function bindEvents() {
   byId("pets-settings-reset").addEventListener("click", () => {
     petSettingsForm.elements.namedItem("detailDefault").value = "collapsed";
     const artInput = petSettingsForm.elements.namedItem("artStyle");
-    if (artInput) artInput.value = "hd";
+    if (artInput) artInput.value = "pixel";
     const defaults = defaultPetDetailSections();
     for (const [key] of petDetailSectionDefs) {
       const input = petSettingsForm.elements.namedItem(key);
@@ -2966,7 +2966,7 @@ function bindEvents() {
       next[key] = Boolean(petSettingsForm.elements.namedItem(key)?.checked);
     }
     petDetailSections = next;
-    const nextArtStyle = petSettingsForm.elements.namedItem("artStyle")?.value === "pixel" ? "pixel" : "hd";
+    const nextArtStyle = petSettingsForm.elements.namedItem("artStyle")?.value === "hd" ? "hd" : "pixel";
     const artStyleChanged = nextArtStyle !== petArtStyle;
     petArtStyle = nextArtStyle;
     if (artStyleChanged) stopAllPetIcons();
