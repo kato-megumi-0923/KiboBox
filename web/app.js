@@ -35,6 +35,8 @@ function enterView(node, { x = 0, y = 0, opacity = .25, duration = motionPage } 
 
 function openDialog(dialog) {
   if (dialog.open) return;
+  dialog.scrollTop = 0;
+  dialog.scrollLeft = 0;
   const source = document.activeElement?.getBoundingClientRect();
   dialog.showModal();
   if (!source?.width || !source.height) return;
@@ -55,6 +57,9 @@ let mapLandmarks = {};
 const flisMapId = "tc-101000";
 let kiboById = new Map();
 let evolutionById = new Map();
+let homesteadGuides = null;
+let catalogSubview = "list";
+let catalogGuideTab = "ranch";
 let ratings = {};
 let teams = [];
 let options = new Map();
@@ -82,6 +87,7 @@ const petDetailSectionDefs = [
 const pages = ["pets", "catalog", "counter"];
 const elementOrder = ["火", "水", "冰", "风", "木", "地", "雷", "光", "暗", "无"];
 const sixDimOrder = ["生命", "攻击", "防御", "暴击率", "破韧值", "超限强度"];
+const petMultiFields = { labor: "全部工种", talent: "全部天赋", mount: "全部骑乘" };
 const comprehensionRanks = ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"];
 const elementCounter = [
   ["火", ["木", "冰"], ["地", "水"]],
@@ -262,6 +268,121 @@ function applyPetCatalog(data) {
   updateCatalogScope();
   if (page === "catalog") renderResults();
   else catalogDirty = true;
+}
+
+function setCatalogSubview(next, animate = true) {
+  const target = next === "guides" ? "guides" : "list";
+  const changed = catalogSubview !== target;
+  catalogSubview = target;
+  for (const button of byId("catalog-subnav").querySelectorAll("button[data-subview]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.subview === catalogSubview));
+  }
+  byId("catalog-list-panel").hidden = catalogSubview !== "list";
+  byId("catalog-guides-panel").hidden = catalogSubview !== "guides";
+  if (catalogSubview === "guides") {
+    renderHomesteadGuides();
+    if (changed && animate) enterView(byId("catalog-guides-panel"), { x: 14, opacity: .35, duration: motionSwap });
+  } else if (changed && animate) {
+    enterView(byId("catalog-list-panel"), { x: -14, opacity: .35, duration: motionSwap });
+  }
+}
+
+function guideKiboButton(id, ownedCounts) {
+  const species = kiboById.get(String(id));
+  if (!species) return null;
+  const count = ownedCounts.get(String(id)) ?? 0;
+  const img = el("img", { src: `./data/art/${species.id}.png`, alt: "", loading: "lazy", decoding: "async" });
+  img.addEventListener("error", () => img.remove());
+  const button = el("button", { type: "button", cls: "guide-kibo", title: `查看 ${species.name} 图鉴` }, [
+    img,
+    el("span", { cls: "guide-kibo-name", text: species.name }),
+    ...(count > 0 ? [el("small", { cls: "guide-owned", text: `已有 ${count}` })] : []),
+  ]);
+  button.addEventListener("click", () => showDetails(species));
+  return button;
+}
+
+function renderHomesteadGuides() {
+  const host = byId("catalog-guides-panel");
+  if (!homesteadGuides) {
+    host.replaceChildren(el("p", { cls: "empty", text: "暂未加载家园与牧场推荐资料。" }));
+    return;
+  }
+  const ownedCounts = new Map();
+  for (const row of petRows) {
+    const id = String(row.pet.pet_id);
+    ownedCounts.set(id, (ownedCounts.get(id) ?? 0) + 1);
+  }
+  const switcher = el("div", { cls: "views guide-tabs", role: "group", "aria-label": "推荐分类" }, [
+    ["ranch", "牧场毕业配置（30+1）"],
+    ["homestead", "家园 9 大工种推荐"],
+  ].map(([key, label]) => {
+    const button = el("button", { type: "button", "aria-pressed": String(catalogGuideTab === key), text: label });
+    button.addEventListener("click", () => {
+      if (catalogGuideTab === key) return;
+      catalogGuideTab = key;
+      renderHomesteadGuides();
+      enterView(host.lastElementChild, { y: 6, opacity: .4, duration: motionSwap });
+    });
+    return button;
+  }));
+
+  if (catalogGuideTab === "ranch") {
+    const { ranch } = homesteadGuides;
+    const collectorKibos = ranch.collector.kibos.map(id => guideKiboButton(id, ownedCounts)).filter(Boolean);
+    const body = el("div", { cls: "guide-content" }, [
+      el("div", { cls: "guide-overview" }, [
+        el("h2", { text: ranch.title }),
+        el("p", { cls: "muted", text: ranch.summary }),
+        el("div", { cls: "guide-principles" }, ranch.principles.map(text => el("span", { cls: "guide-pill", text }))),
+      ]),
+      el("article", { cls: "guide-card guide-collector" }, [
+        el("div", { cls: "guide-card-head" }, [
+          el("strong", { text: ranch.collector.title }),
+          el("span", { cls: "guide-badge", text: "全牧场提效" }),
+        ]),
+        el("div", { cls: "guide-kibos" }, collectorKibos),
+        el("p", { cls: "guide-reason", text: ranch.collector.reason }),
+      ]),
+      el("div", { cls: "guide-grid" }, ranch.groups.map(group => {
+        const kibos = group.kibos.map(id => guideKiboButton(id, ownedCounts)).filter(Boolean);
+        return el("article", { cls: "guide-card" }, [
+          el("div", { cls: "guide-card-head" }, [
+            el("strong", { text: group.name }),
+            el("span", { cls: "guide-badge", text: group.count }),
+          ]),
+          el("div", { cls: "guide-kibos" }, kibos),
+          el("dl", { cls: "guide-metrics" }, [
+            el("div", {}, [el("dt", { text: "单只日产" }), el("dd", { text: group.perPet })]),
+            el("div", {}, [el("dt", { text: "合计日产" }), el("dd", { text: group.total })]),
+          ]),
+          el("p", { cls: "guide-reason", text: group.reason }),
+        ]);
+      })),
+    ]);
+    host.replaceChildren(switcher, body);
+    return;
+  }
+
+  const { homestead } = homesteadGuides;
+  const body = el("div", { cls: "guide-content" }, [
+    el("div", { cls: "guide-overview" }, [
+      el("h2", { text: homestead.title }),
+      el("p", { cls: "muted", text: homestead.summary }),
+    ]),
+    el("div", { cls: "guide-grid" }, homestead.jobs.map(item => {
+      const kibos = item.kibos.map(id => guideKiboButton(id, ownedCounts)).filter(Boolean);
+      return el("article", { cls: "guide-card" }, [
+        el("div", { cls: "guide-card-head" }, [
+          el("strong", { text: item.job }),
+          el("span", { cls: "guide-badge", text: `评分 ${item.range}` }),
+        ]),
+        el("div", { cls: "guide-kibos" }, kibos),
+        el("p", { cls: "guide-reason", text: item.reason }),
+      ]);
+    })),
+  ]);
+  host.replaceChildren(switcher, body);
 }
 
 function renderResults(animate = false) {
@@ -1304,6 +1425,7 @@ function applyPetSnapshot(snapshot) {
   updatePetFilters();
   renderPets();
   applyPetCatalog(data);
+  if (page === "catalog" && catalogSubview === "guides") renderHomesteadGuides();
 }
 
 function updatePetFilters() {
@@ -1401,17 +1523,17 @@ function initPetFilterForm() {
     document.createTextNode(`${name}最低评级`),
     el("select", { name, "aria-label": `${name}最低评级` }, [
       new Option("不限", ""),
-      ...rankChoices.map(rank => new Option(rank === "SSS" ? "SSS" : `${rank} 及以上`, rank)),
+      ...rankChoices.map(rank => new Option(rank, rank)),
     ]),
   ])));
 }
 
 function updatePetFilterDependencies() {
   const form = byId("pets-filter-form");
-  const hasLabor = Boolean(form.elements.labor.value);
+  const hasLabor = form.querySelectorAll('input[name="labor"]:checked').length > 0;
   form.elements.laborScore.disabled = !hasLabor;
   if (!hasLabor) form.elements.laborScore.value = "";
-  const hasTalent = Boolean(form.elements.talent.value);
+  const hasTalent = form.querySelectorAll('input[name="talent"]:checked').length > 0;
   form.elements.talentLevel.disabled = !hasTalent;
   if (!hasTalent) form.elements.talentLevel.value = "";
 }
@@ -1419,10 +1541,13 @@ function updatePetFilterDependencies() {
 function readPetFilters(form) {
   const data = new FormData(form);
   const filters = {};
+  const multiple = new Set(Object.keys(petMultiFields));
   for (const [key, raw] of data.entries()) {
     if (key === "special" || key === "specialMode") continue;
     const value = String(raw).trim();
-    if (value !== "") filters[key] = value;
+    if (value === "") continue;
+    if (multiple.has(key)) (filters[key] ??= []).push(value);
+    else filters[key] = value;
   }
   const special = data.getAll("special").map(String).filter(Boolean);
   if (special.length) {
@@ -1432,22 +1557,47 @@ function readPetFilters(form) {
   return filters;
 }
 
+function updateFilterMultiSummary(details) {
+  const selected = [...details.querySelectorAll("input:checked")].map(input => input.value);
+  details.querySelector(".multi-value").textContent = selected.length ? selected.join("、") : petMultiFields[details.dataset.field];
+  details.dataset.active = String(selected.length > 0);
+}
+
+function fillFilterMulti(form, name, options) {
+  const details = form.querySelector(`.filter-multi[data-field="${name}"]`);
+  if (!details) return;
+  const panel = details.querySelector(".multi-options");
+  const selected = Array.isArray(petFilters[name]) ? petFilters[name] : [];
+  const rows = options.map(option => {
+    const input = el("input", { type: "checkbox", name, value: option });
+    input.checked = selected.includes(option);
+    return el("label", { cls: "option-row" }, [input, el("span", { text: option })]);
+  });
+  const clear = el("button", { type: "button", cls: "quiet multi-clear", text: "清空选择" });
+  clear.addEventListener("click", () => {
+    for (const input of panel.querySelectorAll("input:checked")) input.checked = false;
+    updateFilterMultiSummary(details);
+    updatePetFilterDependencies();
+  });
+  panel.replaceChildren(
+    ...(rows.length ? rows : [el("p", { cls: "multi-empty", text: "暂无可选项" })]),
+    ...(rows.length ? [clear] : []),
+  );
+  updateFilterMultiSummary(details);
+  details.open = false;
+}
+
 function openPetFilters() {
   const form = byId("pets-filter-form");
-  const values = {
-    labor: petRows.flatMap(row => row.labor.map(item => item.name)),
-    talent: petRows.flatMap(row => row.talents.map(item => item.name)),
-    mount: rows.flatMap(row => row.facets.骑乘类型 ?? []),
-  };
-  for (const [name, options] of Object.entries(values)) {
-    const available = new Set(options);
-    if (petFilters[name]) available.add(petFilters[name]);
-    form.elements[name].replaceChildren(new Option("不限", ""),
-      ...[...available].sort(compareText.compare).map(value => new Option(value, value)));
-  }
   form.reset();
+  const values = {
+    labor: [...new Set([...petRows.flatMap(row => row.labor.map(item => item.name)), ...(petFilters.labor ?? [])])].sort(compareText.compare),
+    talent: [...new Set([...petRows.flatMap(row => row.talents.map(item => item.name)), ...(petFilters.talent ?? [])])].sort(compareText.compare),
+    mount: [...new Set([...rows.flatMap(row => row.facets.骑乘类型 ?? []), ...(petFilters.mount ?? [])])].sort(compareText.compare),
+  };
+  for (const [name, options] of Object.entries(values)) fillFilterMulti(form, name, options);
   for (const field of form.elements) {
-    if (!field.name) continue;
+    if (!field.name || petMultiFields[field.name]) continue;
     if (field.type === "checkbox") field.checked = petFilters.special?.includes(field.value) ?? false;
     else if (petFilters[field.name] != null) field.value = petFilters[field.name];
   }
@@ -1473,9 +1623,9 @@ function applyPetFilters(filters) {
   for (const name of sixDimOrder) {
     if (filters[name]) chip([name], filters[name] === "SSS" ? `${name} SSS` : `${name} ≥ ${filters[name]}`);
   }
-  if (filters.labor) chip(["labor", "laborScore"], filters.laborScore ? `${filters.labor} ≥ ${filters.laborScore}` : filters.labor);
-  if (filters.talent) chip(["talent", "talentLevel"], filters.talentLevel ? `${filters.talent} ≥ Lv.${filters.talentLevel}` : filters.talent);
-  if (filters.mount) chip(["mount"], filters.mount);
+  if (filters.labor?.length) chip(["labor", "laborScore"], `${filters.labor.join("、")}${filters.laborScore ? ` ≥ ${filters.laborScore}` : ""}`);
+  if (filters.talent?.length) chip(["talent", "talentLevel"], `${filters.talent.join("、")}${filters.talentLevel ? ` ≥ Lv.${filters.talentLevel}` : ""}`);
+  if (filters.mount?.length) chip(["mount"], filters.mount.join("、"));
   if (filters.speed) chip(["speed"], `骑乘速度 ≥ ${filters.speed}`);
   if (filters.special?.length) chip(["special", "specialMode"], filters.special.join(filters.specialMode === "all" ? " 且 " : " 或 "));
   const host = byId("pets-filter-chips");
@@ -1493,8 +1643,9 @@ function applyPetFilters(filters) {
   host.replaceChildren(...chips);
   host.hidden = chips.length === 0;
   const sort = byId("pets-sort");
-  sort.querySelector('[value="labor"]').disabled = !filters.labor;
-  if (!filters.labor && sort.value === "labor") sort.value = "box";
+  const laborCount = Array.isArray(filters.labor) ? filters.labor.length : 0;
+  sort.querySelector('[value="labor"]').disabled = laborCount !== 1;
+  if (laborCount !== 1 && sort.value === "labor") sort.value = "box";
   renderPets();
 }
 
@@ -1510,10 +1661,16 @@ function matchesPetFilters(row, filters) {
   if (!hasMinimum(sCount, filters.high) || !hasMinimum(pet.favor_lv, filters.favor)) return false;
   if (!sixDimOrder.every(name => !filters[name] ||
     gradeOrder.indexOf(six.find(item => item.name === name)?.grade) >= gradeOrder.indexOf(filters[name]))) return false;
-  const score = filters.labor ? petLaborScore(row, filters.labor) : null;
-  if (filters.labor && (score == null || !hasMinimum(score, filters.laborScore))) return false;
-  if (filters.talent && !talents.some(item => item.name === filters.talent && hasMinimum(item.level, filters.talentLevel))) return false;
-  if (filters.mount && !species?.facets.骑乘类型.includes(filters.mount)) return false;
+  if (filters.labor?.length) {
+    const minimum = Number(filters.laborScore) || 0;
+    const scores = filters.labor.map(name => petLaborScore(row, name)).filter(value => value != null);
+    if (!scores.some(value => value >= minimum)) return false;
+  }
+  if (filters.talent?.length) {
+    const minimum = Number(filters.talentLevel) || 0;
+    if (!filters.talent.some(name => talents.some(item => item.name === name && item.level >= minimum))) return false;
+  }
+  if (filters.mount?.length && !filters.mount.some(name => species?.facets.骑乘类型.includes(name))) return false;
   if (!hasMinimum(pet.mount_speed, filters.speed)) return false;
   if (!filters.special?.length) return true;
   const kinds = petSpecialKinds(pet);
@@ -1534,7 +1691,7 @@ function renderPets() {
     terms.every(term => row.search.includes(term)) &&
     (!elements.length || elements.some(element => row.species?.facets.元素.includes(element))) &&
     (!box || String(row.pet.box_index) === box) &&
-    (!assignments.length || assignments.includes(petAssignment(row)?.kind ?? "unassigned")) &&
+    matchesPetAssignment(row, assignments) &&
     matchesPetFilters(row, petFilters));
   switch (sort) {
     case "grade":
@@ -1550,9 +1707,11 @@ function renderPets() {
     case "speed":
       found.sort((a, b) => (b.pet.mount_speed ?? -1) - (a.pet.mount_speed ?? -1));
       break;
-    case "labor":
-      found.sort((a, b) => (petLaborScore(b, petFilters.labor) ?? -1) - (petLaborScore(a, petFilters.labor) ?? -1));
+    case "labor": {
+      const labor = petFilters.labor?.[0];
+      found.sort((a, b) => (petLaborScore(b, labor) ?? -1) - (petLaborScore(a, labor) ?? -1));
       break;
+    }
     case "number":
       found.sort((a, b) => compareNumber.compare(a.species?.number ?? "", b.species?.number ?? "") ||
         compareText.compare(a.pet.name, b.pet.name));
@@ -1613,6 +1772,15 @@ function petAssignment(row) {
   if (!pet.work_build_guid && !pet.work_build_id && !pet.in_home_hub) return null;
   if (building?.includes("牧场")) return { kind: "ranch", label: "牧场" };
   return { kind: "home", label: "家园" };
+}
+
+function matchesPetAssignment(row, selected) {
+  if (!selected.length) return true;
+  const kind = petAssignment(row)?.kind ?? "unassigned";
+  if (selected.includes(kind)) return true;
+  const { pet } = row;
+  return selected.includes("home-idle") && kind === "home" && pet.in_home_hub === true &&
+    ![pet.work_build_guid, pet.work_build_id, pet.work_block_id, pet.show_build_guid].some(id => Number(id) > 0);
 }
 
 function renderPetCard(row) {
@@ -2060,6 +2228,9 @@ function bindEvents() {
   for (const button of byId("view-tabs").querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => setPage(button.dataset.view));
   }
+  for (const button of byId("catalog-subnav").querySelectorAll("button[data-subview]")) {
+    button.addEventListener("click", () => setCatalogSubview(button.dataset.subview));
+  }
   for (const button of byId("catalog-scope").querySelectorAll("button[data-scope]")) {
     button.addEventListener("click", () => setCatalogScope(button.dataset.scope));
   }
@@ -2073,7 +2244,9 @@ function bindEvents() {
     petQueryTimer = setTimeout(renderPets, 110);
   });
   setupPetMultiFilter("pets-element", "元素", elementOrder.map(name => [name, name]));
-  setupPetMultiFilter("pets-assignment", "派驻状态", [["home", "家园"], ["ranch", "牧场"], ["unassigned", "未派驻"]]);
+  setupPetMultiFilter("pets-assignment", "派驻状态", [
+    ["home", "家园"], ["home-idle", "家园·无业"], ["ranch", "牧场"], ["unassigned", "未派驻"],
+  ]);
   byId("pets-box").addEventListener("change", event => selectPetBox(event.target.value));
   byId("pets-detail-toggle").addEventListener("click", () => {
     petDetailCollapsed = !petDetailCollapsed;
@@ -2092,12 +2265,18 @@ function bindEvents() {
   const petFilterForm = byId("pets-filter-form");
   byId("pets-filter-open").addEventListener("click", openPetFilters);
   petFilterForm.addEventListener("change", event => {
-    if (event.target.name === "labor" || event.target.name === "talent") {
+    if (petMultiFields[event.target.name]) {
+      const details = event.target.closest(".filter-multi");
+      if (details) updateFilterMultiSummary(details);
       updatePetFilterDependencies();
     }
   });
   byId("pets-filter-clear").addEventListener("click", () => {
     petFilterForm.reset();
+    for (const details of petFilterForm.querySelectorAll(".filter-multi")) {
+      updateFilterMultiSummary(details);
+      details.open = false;
+    }
     updatePetFilterDependencies();
   });
   petFilterForm.addEventListener("submit", event => {
@@ -2283,8 +2462,8 @@ async function start() {
     style.setProperty("--gallery-duration", `${motion.galleryDuration}ms`);
   }
   await restoreIcon();
-  const [catalog, recommendations, points, landmarks, flis, evolutions] = await Promise.all(
-    ["catalog", "recommendations", "capture-points", "map-landmarks", "bwiki-flis", "evolutions"].map(async name => {
+  const [catalog, recommendations, points, landmarks, flis, evolutions, guides] = await Promise.all(
+    ["catalog", "recommendations", "capture-points", "map-landmarks", "bwiki-flis", "evolutions", "homestead-guides"].map(async name => {
       const response = await fetch(`./data/${name}.json`);
       if (!response.ok) throw new Error(`无法读取本地资料：${name}`);
       return response.json();
@@ -2296,6 +2475,7 @@ async function start() {
     search: [row.name, row.id, row.number, `No.${row.number}`, ...row.facets.种族, ...row.facets.家园工种].join(" ").toLowerCase(),
   }));
   kiboById = new Map(rows.map(row => [row.id, row]));
+  homesteadGuides = guides;
   evolutionById = new Map();
   for (const chain of evolutions.chains ?? []) {
     for (const node of chain) evolutionById.set(String(node.id), chain);

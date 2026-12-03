@@ -23,9 +23,18 @@
   <main class="shell">
     <div id="view-catalog" hidden>
       <section class="hero" aria-labelledby="title">
-        <h1 id="title">奇波图鉴</h1>
-        <div class="hero-version" id="version"></div>
+        <div class="hero-bar">
+          <div>
+            <h1 id="title">奇波图鉴</h1>
+            <div class="hero-version" id="version"></div>
+          </div>
+          <div class="views catalog-subnav" id="catalog-subnav" role="group" aria-label="图鉴分区">
+            <button type="button" data-subview="list" aria-pressed="true">奇波一览</button>
+            <button type="button" data-subview="guides" aria-pressed="false">家园 / 牧场推荐</button>
+          </div>
+        </div>
       </section>
+      <div id="catalog-list-panel">
       <section class="filters" aria-label="图鉴筛选">
         <div class="filter-bar">
           <div class="filter-items" id="filter-items"></div>
@@ -75,6 +84,8 @@
         <p class="catalog-unlock-hint" id="catalog-unlock-hint" hidden>导入含图鉴记录的奇波 JSON 后，可查看已开和未开。<button type="button" class="link-button" id="catalog-unlock-import">去导入</button></p>
         <div id="results"></div>
       </section>
+      </div>
+      <section id="catalog-guides-panel" class="guide-view" aria-label="家园与牧场推荐" hidden></section>
     </div>
     <section id="view-pets" class="pets-view" aria-labelledby="pets-title">
       <div class="pets-heading">
@@ -166,21 +177,39 @@
       <header class="dialog-heading"><h2 id="pets-filter-title">个体筛选</h2><button type="button" class="close" aria-label="关闭">×</button></header>
       <div class="dialog-scroll pets-filter-fields">
         <fieldset>
-          <legend>资质与养成</legend>
+          <legend>评级与好感</legend>
           <label>S 级及以上数量<select name="high" aria-label="S 级及以上数量"><option value="">不限</option></select></label>
           <label>最低好感等级<input name="favor" type="number" min="1" step="1" placeholder="不限"></label>
           <div id="pets-rank-filters" class="pets-filter-fields"></div>
         </fieldset>
         <fieldset>
           <legend>家园工种和天赋</legend>
-          <label>家园工种<select name="labor"><option value="">不限</option></select></label>
+          <div class="filter-multi-field">
+            <span>家园工种</span>
+            <details class="filter-multi" data-field="labor">
+              <summary class="outline"><span class="multi-value">全部工种</span></summary>
+              <div class="multi-options" role="group" aria-label="家园工种"></div>
+            </details>
+          </div>
           <label>最低工种评分<input name="laborScore" type="number" min="1" step="1" placeholder="不限" disabled></label>
-          <label>家园天赋<select name="talent"><option value="">不限</option></select></label>
+          <div class="filter-multi-field">
+            <span>家园天赋</span>
+            <details class="filter-multi" data-field="talent">
+              <summary class="outline"><span class="multi-value">全部天赋</span></summary>
+              <div class="multi-options" role="group" aria-label="家园天赋"></div>
+            </details>
+          </div>
           <label>最低天赋等级<input name="talentLevel" type="number" min="1" step="1" placeholder="不限" disabled></label>
         </fieldset>
         <fieldset>
           <legend>骑乘</legend>
-          <label>骑乘方式<select name="mount"><option value="">不限</option></select></label>
+          <div class="filter-multi-field">
+            <span>骑乘方式</span>
+            <details class="filter-multi" data-field="mount">
+              <summary class="outline"><span class="multi-value">全部骑乘</span></summary>
+              <div class="multi-options" role="group" aria-label="骑乘方式"></div>
+            </details>
+          </div>
           <label>最低骑乘速度<input name="speed" type="number" min="1" step="1" placeholder="不限"></label>
         </fieldset>
         <fieldset>
