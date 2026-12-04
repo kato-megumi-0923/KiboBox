@@ -153,7 +153,7 @@ function judgeReleasePet(pet, context) {
   // Level 1 —— 硬保护
   if (releaseBoxExempt(pet.box_name, config)) add("免检小屋");
   if (Number(pet.ranch_block_id) > 0) add("牧场在岗");
-  if (pet.in_home_hub || Number(pet.work_build_id) > 0) add("家园在岗");
+  if (pet.in_home_hub || Number(pet.work_build_id) > 0) add("劳作在岗");
   if (Number(pet.show_build_guid) > 0) add("展示台");
   if (pet.hero_id != null && String(pet.hero_id) !== "0" && String(pet.hero_id) !== "") add("已绑角色");
   if (Number(pet.mount_roulette_pos) > 0) add("坐骑轮盘");

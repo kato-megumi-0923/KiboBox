@@ -2700,6 +2700,17 @@ function updateSpecialHint() {
   hint.hidden = !(picked.has("星彩") && picked.has("异色") && mode === "all");
 }
 
+// 清空「个体筛选」表单本身。reset() 不会触发 change，多选摘要、依赖项和互斥提示都要手动同步一次。
+function clearPetFilterForm(form) {
+  form.reset();
+  for (const details of form.querySelectorAll(".filter-multi")) {
+    updateFilterMultiSummary(details);
+    details.open = false;
+  }
+  updatePetFilterDependencies();
+  updateSpecialHint();
+}
+
 function applyPetFilters(filters, { render = true } = {}) {
   petFilters = filters;
   const chips = [];
@@ -3010,7 +3021,8 @@ function petAssignment(row) {
   }
   if (!pet.work_build_guid && !pet.work_build_id && !pet.in_home_hub) return null;
   if (building?.includes("牧场")) return { kind: "ranch", label: "牧场" };
-  return { kind: "home", label: "家园" };
+  // 家园同时包含劳作与牧场，这里只表示「在劳作建筑 / 家园里」，所以标劳作而不是家园。
+  return { kind: "home", label: "劳作" };
 }
 
 function matchesPetAssignment(row, selected) {
@@ -3670,7 +3682,7 @@ function bindEvents() {
   });
   setupPetMultiFilter("pets-element", "元素", elementOrder.map(name => [name, name]));
   setupPetMultiFilter("pets-assignment", "派驻状态", [
-    ["home", "家园"], ["home-idle", "家园·无业"], ["ranch", "牧场"], ["unassigned", "未派驻"],
+    ["home", "劳作"], ["home-idle", "劳作·无业"], ["ranch", "牧场"], ["unassigned", "未派驻"],
   ]);
   for (const select of document.querySelectorAll("select")) setupSelectMenu(select);
   document.addEventListener("click", event => {
@@ -3733,14 +3745,24 @@ function bindEvents() {
     updatePetFilterDependencies();
   });
   byId("pets-filter-clear").addEventListener("click", () => {
-    petFilterForm.reset();
-    for (const details of petFilterForm.querySelectorAll(".filter-multi")) {
-      updateFilterMultiSummary(details);
-      details.open = false;
+    clearPetFilterForm(petFilterForm);
+  });
+  // 一键重置「我的奇波」上的全部筛选：搜索、元素、小屋、放生评估、派驻状态、个体筛选与排序。
+  byId("pets-reset").addEventListener("click", () => {
+    byId("pets-query").value = "";
+    clearTimeout(petQueryTimer);
+    for (const menu of petMultiMenus.values()) menu.reset({ render: false });
+    releaseFilter = "";
+    selectedPetBox = "";
+    const sort = byId("pets-sort");
+    if (sort.value !== "box") {
+      sort.value = "box";
+      syncSelectMenu(sort);
     }
-    updatePetFilterDependencies();
-    // reset() 不会触发 change，互斥提示得手动收一次。
-    updateSpecialHint();
+    clearPetFilterForm(petFilterForm);
+    updatePetFilters();
+    applyPetFilters({});
+    byId("pets-reset").blur();
   });
   petFilterForm.addEventListener("submit", event => {
     event.preventDefault();
