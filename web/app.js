@@ -2400,7 +2400,18 @@ function openPetFilters() {
   }
   for (const menu of form.querySelectorAll(".is-single")) updateFilterMultiSummary(menu);
   updatePetFilterDependencies();
+  updateSpecialHint();
   openDialog(byId("pets-filter-dialog"));
+}
+
+// 星彩与异色互斥，同时满足时按二选一处理；勾了这两个就提示一下，免得以为是 bug。
+function updateSpecialHint() {
+  const form = byId("pets-filter-form");
+  const hint = byId("pets-special-hint");
+  if (!form || !hint) return;
+  const picked = new Set([...form.querySelectorAll('input[name="special"]:checked')].map(input => input.value));
+  const mode = form.elements.namedItem("specialMode")?.value ?? "any";
+  hint.hidden = !(picked.has("星彩") && picked.has("异色") && mode === "all");
 }
 
 function applyPetFilters(filters, { render = true } = {}) {
@@ -2425,7 +2436,12 @@ function applyPetFilters(filters, { render = true } = {}) {
   if (filters.talent?.length) chip(["talent", "talentLevel"], `${filters.talent.join("、")}${filters.talentLevel ? ` ≥ Lv.${filters.talentLevel}` : ""}`);
   if (filters.mount?.length) chip(["mount"], filters.mount.join("、"));
   if (filters.speed) chip(["speed"], `骑乘速度 ≥ ${filters.speed}`);
-  if (filters.special?.length) chip(["special", "specialMode"], filters.special.join(filters.specialMode === "all" ? " 且 " : " 或 "));
+  if (filters.special?.length) {
+    const variant = filters.special.filter(kind => kind === "星彩" || kind === "异色");
+    const others = filters.special.filter(kind => kind !== "星彩" && kind !== "异色");
+    const parts = [...(variant.length ? [variant.join("/")] : []), ...others];
+    chip(["special", "specialMode"], parts.join(filters.specialMode === "all" ? " 且 " : " 或 "));
+  }
   const host = byId("pets-filter-chips");
   const openButton = byId("pets-filter-open");
   openButton.textContent = chips.length ? `筛选 (${chips.length})` : "筛选";
@@ -2473,9 +2489,12 @@ function matchesPetFilters(row, filters) {
   if (!hasMinimum(pet.mount_speed, filters.speed)) return false;
   if (!filters.special?.length) return true;
   const kinds = petSpecialKinds(pet);
-  return filters.specialMode === "all"
-    ? filters.special.every(kind => kinds[kind])
-    : filters.special.some(kind => kinds[kind]);
+  const variant = filters.special.filter(kind => kind === "星彩" || kind === "异色");
+  const others = filters.special.filter(kind => kind !== "星彩" && kind !== "异色");
+  if (filters.specialMode !== "all") return filters.special.some(kind => kinds[kind]);
+  // 星彩与异色互斥，同时勾选时按「二选一」处理，否则永远筛不出结果。
+  const variantOK = !variant.length || variant.some(kind => kinds[kind]);
+  return variantOK && others.every(kind => kinds[kind]);
 }
 
 function renderPets() {
@@ -3372,6 +3391,7 @@ function bindEvents() {
   initPetFilterForm();
   const petFilterDialog = byId("pets-filter-dialog");
   const petFilterForm = byId("pets-filter-form");
+  petFilterForm.addEventListener("change", updateSpecialHint);
   const filterScroller = petFilterForm.querySelector(".dialog-scroll");
   petFilterDialog.addEventListener("click", event => {
     const openMenu = petFilterForm.querySelector(".filter-multi[open]");

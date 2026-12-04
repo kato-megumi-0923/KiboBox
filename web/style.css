@@ -292,6 +292,7 @@ dialog[open]::backdrop { background: #11111a75; }
 .close:hover { background: var(--hover); }
 input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
 .dialog-hint { color: var(--muted); margin: 0 0 10px; }
+.pets-special-hint { margin: 8px 0 0; font-size: 12px; }
 .dialog-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1px 5px; }
 .option-row, .layout-row { min-height: 38px; display: flex; align-items: center; gap: 7px; border-bottom: 1px solid var(--line); }
 .option-row { cursor: pointer; }
