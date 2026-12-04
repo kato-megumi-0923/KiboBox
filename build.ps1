@@ -30,6 +30,31 @@ try {
     go tool mygo build -platform "windows/$arch" -skip-installer
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Copy-Item -LiteralPath $compiledPath -Destination $outputPath -Force
+
+    # 生成 build/latest.json：随 Release 一起上传。客户端读
+    # releases/latest/download/latest.json，走 CDN 不占用 api.github.com 的 60 次/小时配额。
+    $exeInfo = Get-Item -LiteralPath $outputPath
+    $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $outputPath).Hash.ToLower()
+    $notes = ''
+    $readmePath = Join-Path $projectPath 'README.md'
+    if (Test-Path -LiteralPath $readmePath) {
+        $readme = Get-Content -LiteralPath $readmePath -Raw -Encoding UTF8
+        $pattern = '(?ms)^###\s+' + [regex]::Escape($meta.version) + '[^\r\n]*\r?\n(.*?)(?=^###\s|^---)'
+        $found = [regex]::Match($readme, $pattern)
+        if ($found.Success) { $notes = $found.Groups[1].Value.Trim() }
+    }
+    $manifest = [ordered]@{
+        version   = $meta.version
+        build     = $buildDate
+        builtAt   = $builtAt
+        assetName = 'KiboBox.exe'
+        size      = $exeInfo.Length
+        sha256    = $sha
+        notes     = $notes
+    } | ConvertTo-Json -Depth 3
+    $manifestPath = Join-Path $projectPath 'build/latest.json'
+    [System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "Manifest: build/latest.json  $($exeInfo.Length) bytes  $($sha.Substring(0,12))..."
 }
 finally {
     Pop-Location

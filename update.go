@@ -776,6 +776,129 @@ func pickReleaseAsset(assets []githubAsset) (githubAsset, bool) {
 	return candidates[0], true
 }
 
+// latest.json 由 build.ps1 生成，随 Release 一起上传。github.com/.../releases/
+// latest/download/ 会 302 到 CDN，不占用 api.github.com 每小时 60 次的配额，
+// 所以它是主通道；只有拿不到 manifest 时才退回 API。
+const latestManifestName = "latest.json"
+
+func latestManifestURL() string {
+	return "https://github.com/" + updateRepo + "/releases/latest/download/" + latestManifestName
+}
+
+func releaseDownloadURL(assetName string) string {
+	return "https://github.com/" + updateRepo + "/releases/latest/download/" + assetName
+}
+
+func releasePageURL() string {
+	return "https://github.com/" + updateRepo + "/releases/latest"
+}
+
+type latestManifest struct {
+	Version     string `json:"version"`
+	Build       string `json:"build"`
+	BuiltAt     string `json:"builtAt"`
+	AssetName   string `json:"assetName"`
+	Size        int64  `json:"size"`
+	SHA256      string `json:"sha256"`
+	Notes       string `json:"notes"`
+	DownloadURL string `json:"downloadUrl"`
+}
+
+// releaseInfo normalises both channels (manifest and API) into one shape.
+type releaseInfo struct {
+	Version     string
+	Label       string
+	UpdatedAt   string
+	Notes       string
+	ReleaseURL  string
+	DownloadURL string
+	AssetName   string
+	Size        int64
+	Digest      string
+}
+
+func fetchManifest() (releaseInfo, error) {
+	client := updateHTTPClient(10 * time.Second)
+	req, err := http.NewRequest(http.MethodGet, latestManifestURL(), nil)
+	if err != nil {
+		return releaseInfo{}, err
+	}
+	req.Header.Set("User-Agent", "KiboBox/"+currentBuild.Version)
+	req.Header.Set("Cache-Control", "no-cache")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return releaseInfo{}, fmt.Errorf("连接 GitHub 失败，请检查网络或代理")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return releaseInfo{}, fmt.Errorf("latest.json 不可用（HTTP %d）", resp.StatusCode)
+	}
+
+	var manifest latestManifest
+	if err := json.NewDecoder(resp.Body).Decode(&manifest); err != nil {
+		return releaseInfo{}, fmt.Errorf("解析 latest.json 失败")
+	}
+	if strings.TrimSpace(manifest.Version) == "" {
+		return releaseInfo{}, fmt.Errorf("latest.json 缺少版本号")
+	}
+	assetName := strings.TrimSpace(manifest.AssetName)
+	if assetName == "" {
+		assetName = updateAssetName
+	}
+	downloadURL := strings.TrimSpace(manifest.DownloadURL)
+	if downloadURL == "" {
+		downloadURL = releaseDownloadURL(assetName)
+	}
+	label := manifest.Version
+	if manifest.Build != "" {
+		label = manifest.Version + " · " + manifest.Build
+	}
+	return releaseInfo{
+		Version:     manifest.Version,
+		Label:       label,
+		UpdatedAt:   manifest.BuiltAt,
+		Notes:       strings.TrimSpace(manifest.Notes),
+		ReleaseURL:  releasePageURL(),
+		DownloadURL: downloadURL,
+		AssetName:   assetName,
+		Size:        manifest.Size,
+		Digest:      parseSHA256Digest(manifest.SHA256),
+	}, nil
+}
+
+func fetchReleaseFromAPI() (releaseInfo, error) {
+	rel, asset, err := fetchLatestRelease()
+	if err != nil {
+		return releaseInfo{}, err
+	}
+	return releaseInfo{
+		Version:     rel.TagName,
+		Label:       formatReleaseLabel(rel, asset),
+		UpdatedAt:   asset.UpdatedAt,
+		Notes:       strings.TrimSpace(rel.Body),
+		ReleaseURL:  rel.HTMLURL,
+		DownloadURL: asset.BrowserDownloadURL,
+		AssetName:   asset.Name,
+		Size:        asset.Size,
+		Digest:      parseSHA256Digest(asset.Digest),
+	}, nil
+}
+
+// fetchRelease prefers latest.json and falls back to the API when the file is
+// missing (older releases) or the network fails.
+func fetchRelease() (releaseInfo, error) {
+	info, err := fetchManifest()
+	if err == nil {
+		return info, nil
+	}
+	fromAPI, apiErr := fetchReleaseFromAPI()
+	if apiErr == nil {
+		return fromAPI, nil
+	}
+	return releaseInfo{}, fmt.Errorf("%v；备用接口同样失败：%v", err, apiErr)
+}
+
 func finishCheck(status UpdateStatus, recordTime bool) UpdateStatus {
 	updater.mu.Lock()
 	defer updater.mu.Unlock()
@@ -836,7 +959,7 @@ func (UpdateService) Check(force bool) UpdateStatus {
 	updater.status.Error = ""
 	updater.mu.Unlock()
 
-	rel, asset, err := fetchLatestRelease()
+	rel, err := fetchRelease()
 	if err != nil {
 		// 失败也记一次时间，免得每次重启都去撞同一个限额。
 		markChecked(time.Now())
@@ -856,7 +979,7 @@ func (UpdateService) Check(force bool) UpdateStatus {
 		return finishCheck(UpdateStatus{
 			State:          "error",
 			CurrentDisplay: currentBuild.Display,
-			ReleaseURL:     "https://github.com/" + updateRepo + "/releases/latest",
+			ReleaseURL:     releasePageURL(),
 			Error:          err.Error(),
 		}, false)
 	}
@@ -866,7 +989,7 @@ func (UpdateService) Check(force bool) UpdateStatus {
 	if info, serr := os.Stat(exePath); serr == nil {
 		localSize = info.Size()
 	}
-	remoteHash := parseSHA256Digest(asset.Digest)
+	remoteHash := rel.Digest
 	localHash := ""
 	if remoteHash != "" && exePath != "" {
 		localHash, _ = fileSHA256(exePath)
@@ -874,14 +997,14 @@ func (UpdateService) Check(force bool) UpdateStatus {
 
 	builtAt := localBuildTime(exePath)
 	remoteTime, hasRemoteTime := time.Time{}, false
-	if t, terr := time.Parse(time.RFC3339, asset.UpdatedAt); terr == nil {
+	if t, terr := time.Parse(time.RFC3339, rel.UpdatedAt); terr == nil {
 		remoteTime, hasRemoteTime = t.UTC(), true
 	}
 
 	hasUpdate := false
 	// 版本号更低时一律不更新：本地自己编译的包即使 builtAt 早于远端资产，
 	// 也不能被线上旧版本顶回去。
-	cmp := compareSemver(rel.TagName, currentBuild.Version)
+	cmp := compareSemver(rel.Version, currentBuild.Version)
 	switch {
 	case cmp < 0:
 		hasUpdate = false
@@ -891,40 +1014,39 @@ func (UpdateService) Check(force bool) UpdateStatus {
 		}
 	case cmp > 0:
 		hasUpdate = true
-	case asset.Size > 0 && localSize > 0 && asset.Size != localSize:
+	case rel.Size > 0 && localSize > 0 && rel.Size != localSize:
 		if hasRemoteTime && (builtAt.IsZero() || remoteTime.After(builtAt)) {
 			hasUpdate = true
 		}
 	}
 
-	label := formatReleaseLabel(rel, asset)
 	if !hasUpdate {
 		clearPendingFiles()
 		return finishCheck(UpdateStatus{
 			State:           "up_to_date",
 			CurrentDisplay:  currentBuild.Display,
-			LatestLabel:     label,
-			LatestUpdatedAt: asset.UpdatedAt,
-			Notes:           strings.TrimSpace(rel.Body),
-			ReleaseURL:      rel.HTMLURL,
-			DownloadURL:     asset.BrowserDownloadURL,
+			LatestLabel:     rel.Label,
+			LatestUpdatedAt: rel.UpdatedAt,
+			Notes:           rel.Notes,
+			ReleaseURL:      rel.ReleaseURL,
+			DownloadURL:     rel.DownloadURL,
 		}, true)
 	}
 
 	if pending, _, perr := readPendingUpdate(); perr == nil {
 		samePending := (remoteHash != "" && pending.Digest == remoteHash) ||
-			(remoteHash == "" && pending.Size == asset.Size && pending.UpdatedAt == asset.UpdatedAt)
+			(remoteHash == "" && pending.Size == rel.Size && pending.UpdatedAt == rel.UpdatedAt)
 		if samePending {
 			return finishCheck(UpdateStatus{
 				State:           "ready",
 				CurrentDisplay:  currentBuild.Display,
-				LatestLabel:     label,
-				LatestUpdatedAt: asset.UpdatedAt,
-				Notes:           strings.TrimSpace(rel.Body),
-				ReleaseURL:      rel.HTMLURL,
-				DownloadURL:     asset.BrowserDownloadURL,
-				Downloaded:      asset.Size,
-				Total:           asset.Size,
+				LatestLabel:     rel.Label,
+				LatestUpdatedAt: rel.UpdatedAt,
+				Notes:           rel.Notes,
+				ReleaseURL:      rel.ReleaseURL,
+				DownloadURL:     rel.DownloadURL,
+				Downloaded:      rel.Size,
+				Total:           rel.Size,
 			}, true)
 		}
 	}
@@ -933,21 +1055,22 @@ func (UpdateService) Check(force bool) UpdateStatus {
 	updater.checking = false
 	updater.downloading = true
 	updater.lastChecked = time.Now()
+	markChecked(updater.lastChecked)
 	updater.status = UpdateStatus{
 		State:           "downloading",
 		CurrentDisplay:  currentBuild.Display,
-		LatestLabel:     label,
-		LatestUpdatedAt: asset.UpdatedAt,
-		Notes:           strings.TrimSpace(rel.Body),
-		ReleaseURL:      rel.HTMLURL,
-		DownloadURL:     asset.BrowserDownloadURL,
+		LatestLabel:     rel.Label,
+		LatestUpdatedAt: rel.UpdatedAt,
+		Notes:           rel.Notes,
+		ReleaseURL:      rel.ReleaseURL,
+		DownloadURL:     rel.DownloadURL,
 		Downloaded:      0,
-		Total:           asset.Size,
+		Total:           rel.Size,
 	}
 	s := updater.status
 	updater.mu.Unlock()
 
-	go downloadUpdateAsset(rel, asset, label, remoteHash)
+	go downloadUpdateAsset(rel, remoteHash)
 	return s
 }
 
@@ -1036,7 +1159,7 @@ func fetchLatestRelease() (githubRelease, githubAsset, error) {
 	return githubRelease{}, githubAsset{}, fmt.Errorf("最新发布页未找到 Windows 可执行文件")
 }
 
-func downloadUpdateAsset(rel githubRelease, asset githubAsset, label, expectedHash string) {
+func downloadUpdateAsset(rel releaseInfo, expectedHash string) {
 	fail := func(msg string) {
 		updater.mu.Lock()
 		updater.downloading = false
@@ -1058,7 +1181,7 @@ func downloadUpdateAsset(rel githubRelease, asset githubAsset, label, expectedHa
 	partPath := stagedPath + ".part"
 
 	client := updateHTTPClient(10 * time.Minute)
-	req, err := http.NewRequest(http.MethodGet, asset.BrowserDownloadURL, nil)
+	req, err := http.NewRequest(http.MethodGet, rel.DownloadURL, nil)
 	if err != nil {
 		fail("创建下载请求失败")
 		return
@@ -1121,7 +1244,7 @@ func downloadUpdateAsset(rel githubRelease, asset githubAsset, label, expectedHa
 	}
 
 	actualHash := hex.EncodeToString(hasher.Sum(nil))
-	if asset.Size > 0 && written != asset.Size {
+	if rel.Size > 0 && written != rel.Size {
 		_ = os.Remove(partPath)
 		fail("更新包大小校验未通过，请重试")
 		return
@@ -1146,14 +1269,14 @@ func downloadUpdateAsset(rel githubRelease, asset githubAsset, label, expectedHa
 
 	metaPath, _ := pendingMetaPath()
 	meta := pendingUpdate{
-		TagName:     rel.TagName,
-		Label:       label,
-		UpdatedAt:   asset.UpdatedAt,
+		TagName:     rel.Version,
+		Label:       rel.Label,
+		UpdatedAt:   rel.UpdatedAt,
 		Size:        written,
 		Digest:      actualHash,
-		Notes:       strings.TrimSpace(rel.Body),
-		ReleaseURL:  rel.HTMLURL,
-		DownloadURL: asset.BrowserDownloadURL,
+		Notes:       rel.Notes,
+		ReleaseURL:  rel.ReleaseURL,
+		DownloadURL: rel.DownloadURL,
 	}
 	payload, _ := json.Marshal(meta)
 	tmpMeta := metaPath + ".tmp"
