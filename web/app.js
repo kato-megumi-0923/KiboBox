@@ -3607,6 +3607,8 @@ function bindEvents() {
     }
   });
   byId("check-update").addEventListener("click", () => {
+    // 先关掉设置，避免两个 modal 叠在一起。
+    byId("app-settings-dialog").close();
     openDialog(updateDialog);
     if (lastUpdateStatus?.state === "downloading" || lastUpdateStatus?.state === "checking") {
       renderUpdateStatus(lastUpdateStatus);
