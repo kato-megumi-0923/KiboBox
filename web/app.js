@@ -3753,7 +3753,9 @@ function bindEvents() {
     clearTimeout(petQueryTimer);
     for (const menu of petMultiMenus.values()) menu.reset({ render: false });
     releaseFilter = "";
-    selectedPetBox = "";
+    // 回到「默认视图」而不是全部小屋：进入页面时本来就落在第一间小屋，
+    // 重置如果把小屋拉成全部，等于重置出了一个从没出现过的状态。
+    selectedPetBox = null;
     const sort = byId("pets-sort");
     if (sort.value !== "box") {
       sort.value = "box";
