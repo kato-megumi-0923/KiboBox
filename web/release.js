@@ -25,6 +25,10 @@ const talentPrefixToLabor = {
   8008: 11, // 锻造
 };
 
+function petTalentLaborId(talentId) {
+  return talentPrefixToLabor[Math.floor(Number(talentId) / 10000)];
+}
+
 // 全局功能型天赋，不参与工种匹配。
 const releaseFunctionTalents = { 5001: "促进孵化" };
 
@@ -189,7 +193,7 @@ function judgeReleasePet(pet, context) {
       optionalTalents.push(`功能天赋：${info.name ?? releaseFunctionTalents[prefix]} Lv.3`);
       continue;
     }
-    const laborId = talentPrefixToLabor[prefix];
+    const laborId = petTalentLaborId(talentId);
     const grade = labor.get(laborId);
     const threshold = topTalent.get(laborId);
     if (grade == null || threshold == null) continue;

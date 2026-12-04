@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KiboBox</title>
   <link rel="stylesheet" href="./style.css">
-  <script src="./app.js" defer></script>
   <script src="./release.js" defer></script>
+  <script src="./app.js" defer></script>
 </head>
 <body>
   <header class="top shell">
@@ -31,7 +31,7 @@
           </div>
           <div class="views catalog-subnav" id="catalog-subnav" role="group" aria-label="图鉴分区">
             <button type="button" data-subview="list" aria-pressed="true">奇波一览</button>
-            <button type="button" data-subview="guides" aria-pressed="false">家园 / 牧场推荐</button>
+            <button type="button" data-subview="guides" aria-pressed="false">家园推荐</button>
           </div>
         </div>
       </section>
@@ -86,7 +86,16 @@
         <div id="results"></div>
       </section>
       </div>
-      <section id="catalog-guides-panel" class="guide-view" aria-label="家园与牧场推荐" hidden></section>
+      <section id="catalog-guides-panel" class="guide-view" aria-label="家园推荐" hidden>
+        <div class="guide-toolbar">
+          <div class="views guide-tabs" id="guide-tabs" role="group" aria-label="推荐分类">
+            <button type="button" data-guide="homestead" aria-pressed="true"></button>
+            <button type="button" data-guide="ranch" aria-pressed="false">牧场毕业配置</button>
+          </div>
+          <span class="guide-home-status" id="guide-home-status" hidden></span>
+        </div>
+        <div id="guide-panel-content"></div>
+      </section>
     </div>
     <section id="view-pets" class="pets-view" aria-labelledby="pets-title">
       <div class="pets-heading">

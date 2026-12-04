@@ -50,7 +50,9 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .hero-version { color: var(--muted); font-size: 12px; }
 .catalog-subnav button { padding: 7px 13px; font-size: 13px; }
 .guide-view { padding: 16px 0 36px; display: grid; gap: 14px; }
-.guide-tabs { justify-self: start; }
+.guide-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.guide-home-status { color: var(--muted); font-size: 12.5px; }
+.guide-tabs { position: relative; align-items: center; flex-wrap: wrap; }
 .guide-tabs button { padding: 7px 13px; font-size: 13px; }
 .guide-content { display: grid; gap: 14px; }
 .guide-overview {
@@ -72,6 +74,8 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .guide-collector { border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 32%, var(--paper)); }
 .guide-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .guide-card-head strong { font-size: 15px; }
+.guide-job-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.guide-deployment-note { color: var(--accent); font-weight: 700; }
 .guide-badge {
   font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
   background: var(--surface); color: var(--muted); white-space: nowrap;
@@ -95,6 +99,24 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .guide-metrics dt { color: var(--muted); font-size: 11.5px; }
 .guide-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
 .guide-reason { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.guide-candidates { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.guide-candidate-group { display: grid; gap: 6px; min-width: 0; }
+.guide-effect-filter { justify-self: start; max-width: 100%; font-size: 12.5px; }
+.guide-candidate {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 7px;
+  padding: 7px 9px; border-radius: 9px; background: var(--surface);
+}
+.guide-candidate img { width: 32px; height: 34px; object-fit: contain; }
+.guide-candidate-info { display: grid; gap: 3px; min-width: 0; }
+.guide-candidate-head { display: flex; justify-content: space-between; align-items: baseline; gap: 7px; font-size: 13px; }
+.guide-candidate-head strong { min-width: 0; overflow-wrap: anywhere; }
+.guide-candidate-output { flex: none; display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.guide-candidate-output small { color: var(--muted); }
+.guide-candidate-location { color: var(--muted); overflow-wrap: anywhere; }
+.guide-candidate-talents { display: flex; flex-wrap: wrap; gap: 4px; }
+.guide-job-reference { min-width: 0; font-size: 12.5px; }
+.guide-job-reference summary { color: var(--muted); cursor: pointer; width: fit-content; }
+.guide-job-reference .guide-kibos, .guide-job-reference .guide-reason { margin-top: 7px; }
 h1, h2, h3, p { margin-top: 0; }
 .filters { margin: 18px 0 23px; border: 1px solid var(--line); background: var(--paper); border-radius: 17px; padding: 15px; }
 .filter-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -384,8 +406,11 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .tabs button:hover { background: var(--hover); color: var(--ink); }
 .tabs button[aria-pressed="true"] { background: var(--paper); color: var(--accent); font-weight: 700; }
 .tabs.has-indicator button[aria-pressed="true"] { background: transparent; }
-.tabs button, .pets-house-nav button { transition: background-color 150ms ease, color 150ms ease, scale var(--snappy-duration) var(--snappy-ease); }
-.tabs button:active, .pets-house-nav button:active:not(:disabled) { scale: .96; }
+.guide-tabs .tab-indicator { border-radius: 6px; }
+.guide-tabs button { position: relative; z-index: 1; }
+.guide-tabs.has-indicator button[aria-pressed="true"] { background: transparent; box-shadow: none; }
+:is(.tabs, .guide-tabs) button, .pets-house-nav button { transition: background-color 150ms ease, color 150ms ease, scale var(--snappy-duration) var(--snappy-ease); }
+:is(.tabs, .guide-tabs) button:active, .pets-house-nav button:active:not(:disabled) { scale: .96; }
 .header-actions { margin-left: auto; }
 
 /* 我的奇波 */

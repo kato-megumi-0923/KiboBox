@@ -58,8 +58,10 @@ const flisMapId = "tc-101000";
 let kiboById = new Map();
 let evolutionById = new Map();
 let homesteadGuides = null;
+let laborOutputRates = null;
 let catalogSubview = "list";
-let catalogGuideTab = "ranch";
+let catalogGuideTab = "homestead";
+const homesteadOutputTargets = new Map();
 let ratings = {};
 let teams = [];
 let options = new Map();
@@ -313,10 +315,174 @@ function guideKiboButton(id, ownedCounts) {
   return button;
 }
 
-function renderHomesteadGuides() {
-  const host = byId("catalog-guides-panel");
+function homesteadTalentEffect(talent) {
+  const percent = talent.desc.match(/(\d+(?:\.\d+)?)\s*[%％]/);
+  if (!percent) return null;
+  const type = /返还/.test(talent.desc) ? "refund" :
+    /双倍产物|产物.*翻倍/.test(talent.desc) ? "double" :
+    /饱腹值消耗/.test(talent.desc) ? "satiety" :
+    /所需时间|间隔时间/.test(talent.desc) ? "time" : null;
+  const label = { refund: "返料", double: "双倍", satiety: "饱腹消耗 −", time: "耗时 −" }[type];
+  return type ? { type, percent: Number(percent[1]), label } : null;
+}
+
+function exportedLaborEfficiency() {
+  const table = petData?.labor_efficiency;
+  return table && typeof table === "object" && !Array.isArray(table) ? table : null;
+}
+
+function homesteadOutput(candidate, target, field) {
+  const { grade, talents } = candidate;
+  const exported = exportedLaborEfficiency();
+  const raw = exported ? exported[grade]?.[field] : laborOutputRates?.basisPointsByScore[field]?.[grade - 1];
+  const hasRate = Number.isInteger(raw) && raw >= 0 && raw < 10000;
+  const rateInfo = hasRate ? `${field} = ${raw} · ${raw / 100}%（${exported ? "存档配表" : "内置参考表"}）` : "";
+  if (field !== "maturity" && !hasRate) return { base: null, total: null, label: "" };
+  const scoreEffect = raw / 10000;
+  if (field === "SeedRecycle" || field === "SeedHarvest") {
+    return { base: null, total: scoreEffect, label: field === "SeedRecycle" ? "省种概率 +" : "获种概率 +", rateInfo };
+  }
+  let timeReduction = 0;
+  let doubleChance = 0;
+  for (const { id, effect } of talents) {
+    if (!effect || target !== Math.floor(id / (target >= 10000 ? 100 : 10000))) continue;
+    const rate = effect.percent / 100;
+    if (effect.type === "time" && rate < 1) timeReduction = Math.max(timeReduction, rate);
+    if (effect.type === "double" && rate <= 1) doubleChance = Math.max(doubleChance, rate);
+  }
+  if (field === "maturity") return { base: null, total: 1 / (1 - timeReduction) - 1, label: "成熟阶段 +" };
+  const baseTime = 1 - scoreEffect;
+  // 公测采集、加工按两层耗时比例相乘；浇水效果和评分减免相加。
+  const remainingTime = field === "WaterTimeReduct" ? baseTime - timeReduction :
+    field === "AccessoryTimeReduct" ? baseTime : baseTime * (1 - timeReduction);
+  return {
+    base: 1 / baseTime - 1,
+    total: remainingTime > 0 ? (1 + doubleChance) / remainingTime - 1 : null,
+    label: "总效率 +",
+    rateInfo,
+  };
+}
+
+function homesteadJobCandidates(laborId) {
+  const candidates = [];
+  for (const row of petRows) {
+    const grade = Number(row.labor.find(item => item.id === laborId)?.grade);
+    if (!Number.isFinite(grade) || grade <= 0) continue;
+    const talents = row.talents
+      .filter(talent => talent.laborId === laborId && Number(talent.level) > 0)
+      .map(talent => ({ ...talent, effect: homesteadTalentEffect(talent) }))
+      .sort((a, b) => b.level - a.level);
+    candidates.push({ row, grade, talents });
+  }
+  candidates.sort((a, b) =>
+    b.grade - a.grade ||
+    Number(b.talents.some(talent => talent.effect)) - Number(a.talents.some(talent => talent.effect)) ||
+    Number(b.row.pet.grade ?? 0) - Number(a.row.pet.grade ?? 0) ||
+    Number(a.row.pet.box_index ?? 0) - Number(b.row.pet.box_index ?? 0) ||
+    Number(a.row.pet.box_slot ?? 0) - Number(b.row.pet.box_slot ?? 0));
+  return candidates;
+}
+
+function renderHomesteadCandidate({ row, grade, talents, output }) {
+  const { pet, species } = row;
+  const name = pet.name?.trim() || species?.name || `物种 ${pet.pet_id}`;
+  const house = pet.box_name?.trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
+  const location = [
+    house || "未放入小屋",
+    Number(pet.box_slot) > 0 ? `${pet.box_slot} 号位` : "",
+    row.building || petAssignment(row)?.label,
+  ].filter(Boolean).join(" · ");
+  const total = Number.isFinite(output.total) ? `${output.label}${Number((output.total * 100).toFixed(2))}%` : "效果待核";
+  const panelEffect = output.base == null ? "" : ` · 基础 +${Math.floor(output.base * 100 + 1e-7)}%`;
+  const scoreDetails = [output.rateInfo, output.base == null ? "" : `未取整基础效率 +${(output.base * 100).toFixed(2)}%`]
+    .filter(Boolean).join(" · ");
+  return el("li", { cls: "guide-candidate" }, [
+    petArt(pet),
+    el("div", { cls: "guide-candidate-info" }, [
+      el("div", { cls: "guide-candidate-head" }, [
+        el("strong", { text: name, title: name }),
+        el("span", { cls: "guide-candidate-output" }, [
+          el("b", { cls: "guide-candidate-score", text: total }),
+          el("small", { text: `评分 ${grade}${panelEffect}`, ...(scoreDetails ? { title: scoreDetails } : {}) }),
+        ]),
+      ]),
+      el("small", { cls: "guide-candidate-location",
+        text: [species?.name !== name ? species?.name : "", location].filter(Boolean).join(" · ") }),
+      ...(talents.length ? [el("div", { cls: "guide-candidate-talents" }, talents.map(talent =>
+        el("span", {
+          cls: "guide-owned", title: talent.desc,
+          text: `${talent.name} Lv.${talent.level}${talent.effect ? ` · ${talent.effect.label} ${talent.effect.percent}%` : ""}`,
+        })))] : []),
+    ]),
+  ]);
+}
+
+function renderHomesteadCandidates({ laborId, job, outputTargets, recommendationCount = 3 }) {
+  const candidates = homesteadJobCandidates(laborId);
+  if (!candidates.length) return el("p", { cls: "guide-reason", text: "仓库暂无该工种的个体。" });
+  const list = el("ol", { cls: "guide-candidates", "aria-label": `${job}推荐个体` });
+  const render = target => {
+    const [, , field] = outputTargets.find(([id]) => id === target) ?? outputTargets[0];
+    const ranked = candidates.map(candidate => ({ ...candidate, output: homesteadOutput(candidate, target, field) }))
+      .sort((a, b) =>
+        (Number.isFinite(b.output.total) ? b.output.total : -1) - (Number.isFinite(a.output.total) ? a.output.total : -1));
+    list.replaceChildren(...ranked.slice(0, recommendationCount).map(renderHomesteadCandidate));
+  };
+  const [firstTarget, firstLabel] = outputTargets[0];
+  if (outputTargets.length === 1) {
+    render(firstTarget);
+    return el("div", { cls: "guide-candidate-group" }, [
+      el("small", { cls: "guide-candidate-location", text: outputTargets[0][2] === "AccessoryTimeReduct"
+        ? `${firstLabel} · 锻造先锋单列，叠加规则待核` : firstLabel }),
+      list,
+    ]);
+  }
+  const filter = el("select", { cls: "guide-effect-filter", "aria-label": `${job}产出场景` },
+    outputTargets.map(([id, label]) => el("option", { value: id, text: label })));
+  filter.value = homesteadOutputTargets.get(laborId) ?? firstTarget;
+  filter.addEventListener("change", () => {
+    homesteadOutputTargets.set(laborId, Number(filter.value));
+    render(Number(filter.value));
+  });
+  render(Number(filter.value));
+  return el("div", { cls: "guide-candidate-group" }, [filter, list]);
+}
+
+function exportedStationLimit(value, minimum = 0) {
+  const limit = Number(value);
+  return Number.isSafeInteger(limit) && limit > 0 && limit >= minimum ? limit : null;
+}
+
+function ranchOccupancy(ranch) {
+  const productSlots = ranch?.product_pets ?? [];
+  const ranchObservedSlots = productSlots.reduce((highest, pet) => {
+    const slot = Number(pet.slot);
+    return Number.isSafeInteger(slot) ? Math.max(highest, slot) : highest;
+  }, productSlots.length);
+  const collector = String(ranch?.harvest_pet_guid ?? "0");
+  return { ranchUsed: productSlots.length, ranchObservedSlots, collectorUsed: collector !== "0" && collector !== "" };
+}
+
+function ranchProductionPlan(groups, slots) {
+  const base = Math.min(slots, groups.length * 3);
+  const flex = slots - base;
+  const allocations = groups.map((group, i) => ({
+    group, count: Math.floor(base / groups.length) + Number(i < base % groups.length), extra: 0,
+    products: group.kibos.map(id => kiboById.get(id)?.ranch).find(items => items?.length) ?? [],
+  }));
+  const flexGroups = allocations.filter(({ group }) => group.flex);
+  for (let i = 0; i < flex; i++) {
+    const allocation = flexGroups[i % flexGroups.length];
+    allocation.count++;
+    allocation.extra++;
+  }
+  return { base, flex, allocations };
+}
+
+function renderHomesteadGuides(animate = false) {
+  const host = byId("guide-panel-content");
   if (!homesteadGuides) {
-    host.replaceChildren(el("p", { cls: "empty", text: "暂未加载家园与牧场推荐资料。" }));
+    host.replaceChildren(el("p", { cls: "empty", text: "暂未加载家园推荐资料。" }));
     return;
   }
   const ownedCounts = new Map();
@@ -324,76 +490,116 @@ function renderHomesteadGuides() {
     const id = String(row.pet.pet_id);
     ownedCounts.set(id, (ownedCounts.get(id) ?? 0) + 1);
   }
-  const switcher = el("div", { cls: "views guide-tabs", role: "group", "aria-label": "推荐分类" }, [
-    ["ranch", "牧场毕业配置（30+1）"],
-    ["homestead", "家园 9 大工种推荐"],
-  ].map(([key, label]) => {
-    const button = el("button", { type: "button", "aria-pressed": String(catalogGuideTab === key), text: label });
-    button.addEventListener("click", () => {
-      if (catalogGuideTab === key) return;
-      catalogGuideTab = key;
-      renderHomesteadGuides();
-      enterView(host.lastElementChild, { y: 6, opacity: .4, duration: motionSwap });
-    });
-    return button;
-  }));
+  const { ranch, homestead } = homesteadGuides;
+  const level = Number(petData?.home_lv);
+  const homeUsed = petData?.home_stationed_count;
+  const homeLimit = exportedStationLimit(petData?.home_labor_limit, homeUsed) ??
+    exportedStationLimit(petData?.home_stationed_limit, homeUsed);
+  const ranchData = petData?.ranchs?.[0];
+  const { ranchUsed, ranchObservedSlots, collectorUsed } = ranchOccupancy(ranchData);
+  const pastureLimit = exportedStationLimit(petData?.pasture_limit, ranchObservedSlots);
+  const ranchLabel = pastureLimit != null ? `${ranch.title}（${pastureLimit}+1）` :
+    ranchObservedSlots ? `${ranch.title}（≥${ranchObservedSlots} 个产出位）` : ranch.title;
+  const switcher = byId("guide-tabs");
+  for (const button of switcher.querySelectorAll("button[data-guide]")) {
+    const label = button.dataset.guide === "ranch" ? ranchLabel : homestead.title;
+    if (button.textContent !== label) button.textContent = label;
+    button.setAttribute("aria-pressed", String(catalogGuideTab === button.dataset.guide));
+  }
+  const homeStatus = [
+    level > 0 ? `家园 Lv.${level}` : "",
+    homeLimit != null ? (homeUsed != null ? `驻扎 ${homeUsed}/${homeLimit}` : `驻扎上限 ${homeLimit} 只`) : "",
+  ].filter(Boolean).join(" · ");
+  const status = byId("guide-home-status");
+  status.textContent = homeStatus;
+  status.hidden = !homeStatus;
+  syncTabIndicator(switcher, !animate);
 
   if (catalogGuideTab === "ranch") {
-    const { ranch } = homesteadGuides;
+    const plan = ranchProductionPlan(ranch.groups, pastureLimit ?? (ranchObservedSlots || ranch.groups.length * 3));
     const collectorKibos = ranch.collector.kibos.map(id => guideKiboButton(id, ownedCounts)).filter(Boolean);
+    const productCount = new Set(plan.allocations.filter(group => group.count)
+      .flatMap(group => group.products.map(item => item.name))).size;
+    const capacityNote = pastureLimit != null
+      ? (ranchData ? `产出位已驻扎 ${ranchUsed}/${pastureLimit} 只` : `产出位上限 ${pastureLimit} 只`)
+      : ranchData ? `产出位已驻扎 ${ranchUsed} 只 · 上限未导出${ranchObservedSlots ? `（至少 ${ranchObservedSlots} 位）` : ""}`
+        : "载入牧场记录后显示驻扎数量，当前为基础参考配置。";
+    const principles = [
+      `${plan.base} 个基础位 · 覆盖 ${productCount} 种产物`,
+      ...(plan.flex ? [`${plan.flex} 个弹性位 · 默认分给奶、蛋、原石、蜜汁`] : []),
+      "日产按图鉴基础产量计算",
+    ];
     const body = el("div", { cls: "guide-content" }, [
       el("div", { cls: "guide-overview" }, [
-        el("h2", { text: ranch.title }),
-        el("p", { cls: "muted", text: ranch.summary }),
-        el("div", { cls: "guide-principles" }, ranch.principles.map(text => el("span", { cls: "guide-pill", text }))),
+        el("h2", { text: ranchLabel }),
+        el("p", { cls: "muted", text: capacityNote }),
+        el("div", { cls: "guide-principles" }, principles.map(text => el("span", { cls: "guide-pill", text }))),
       ]),
       el("article", { cls: "guide-card guide-collector" }, [
         el("div", { cls: "guide-card-head" }, [
           el("strong", { text: ranch.collector.title }),
-          el("span", { cls: "guide-badge", text: "全牧场提效" }),
+          el("span", { cls: "guide-badge", text: ranchData ? `采集位 ${Number(collectorUsed)}/1` : "全牧场提效" }),
         ]),
         el("div", { cls: "guide-kibos" }, collectorKibos),
         el("p", { cls: "guide-reason", text: ranch.collector.reason }),
       ]),
-      el("div", { cls: "guide-grid" }, ranch.groups.map(group => {
+      el("div", { cls: "guide-grid" }, plan.allocations.map(({ group, count, extra, products }) => {
         const kibos = group.kibos.map(id => guideKiboButton(id, ownedCounts)).filter(Boolean);
+        const daily = factor => products.map(item => `${item.name} ${item.expectedPerDay * factor}`).join(" · ") || "暂无数据";
         return el("article", { cls: "guide-card" }, [
           el("div", { cls: "guide-card-head" }, [
             el("strong", { text: group.name }),
-            el("span", { cls: "guide-badge", text: group.count }),
+            el("span", { cls: "guide-badge", text: `${count} 只${extra ? `（含弹性 +${extra}）` : ""}` }),
           ]),
           el("div", { cls: "guide-kibos" }, kibos),
           el("dl", { cls: "guide-metrics" }, [
-            el("div", {}, [el("dt", { text: "单只日产" }), el("dd", { text: group.perPet })]),
-            el("div", {}, [el("dt", { text: "合计日产" }), el("dd", { text: group.total })]),
+            el("div", {}, [el("dt", { text: "单只日产" }), el("dd", { text: daily(1) })]),
+            el("div", {}, [el("dt", { text: "合计日产" }), el("dd", { text: daily(count) })]),
           ]),
           el("p", { cls: "guide-reason", text: group.reason }),
         ]);
       })),
     ]);
-    host.replaceChildren(switcher, body);
+    host.replaceChildren(body);
     return;
   }
 
-  const { homestead } = homesteadGuides;
+  const hasInventory = petRows.length > 0;
   const body = el("div", { cls: "guide-content" }, [
     el("div", { cls: "guide-overview" }, [
       el("h2", { text: homestead.title }),
-      el("p", { cls: "muted", text: homestead.summary }),
+      el("p", { cls: "muted", text: hasInventory
+        ? `用${exportedLaborEfficiency() ? "存档配表" : "内置参考表"}换算基础效果，再计入所选场景适用的天赋。总效率为理论值，未计入心得、建筑加成和配方取整。返料和饱腹单列。`
+        : "载入「我的奇波」数据后，可按工种评分和对口天赋推荐仓库个体。" }),
+      ...(!hasInventory ? [el("p", { cls: "muted", text: homestead.summary })] : []),
     ]),
     el("div", { cls: "guide-grid" }, homestead.jobs.map(item => {
       const kibos = item.kibos.map(id => guideKiboButton(id, ownedCounts)).filter(Boolean);
-      return el("article", { cls: "guide-card" }, [
-        el("div", { cls: "guide-card-head" }, [
-          el("strong", { text: item.job }),
-          el("span", { cls: "guide-badge", text: `评分 ${item.range}` }),
-        ]),
+      const reference = [
         el("div", { cls: "guide-kibos" }, kibos),
         el("p", { cls: "guide-reason", text: item.reason }),
+      ];
+      return el("article", { cls: "guide-card" }, [
+        el("div", { cls: "guide-card-head" }, [
+          el("strong", { cls: "guide-job-title" }, [
+            el("span", { text: item.job }),
+            ...(item.deploymentNote
+              ? [el("span", { cls: "guide-deployment-note", text: item.deploymentNote })]
+              : []),
+          ]),
+          el("span", { cls: "guide-badge", text: `评分 ${item.range}` }),
+        ]),
+        ...(hasInventory ? [
+          renderHomesteadCandidates(item),
+          el("details", { cls: "guide-job-reference" }, [
+            el("summary", { text: "物种参考" }),
+            ...reference,
+          ]),
+        ] : reference),
       ]);
     })),
   ]);
-  host.replaceChildren(switcher, body);
+  host.replaceChildren(body);
 }
 
 function renderResults(animate = false) {
@@ -1010,20 +1216,23 @@ function formatPetTime(ms) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function syncTabIndicator(instant = false) {
-  const nav = byId("view-tabs");
-  const active = nav.querySelector('[data-view][aria-pressed="true"]');
+function syncTabIndicator(nav, instant = false) {
+  const active = nav.querySelector('button[aria-pressed="true"]');
+  if (!active?.offsetWidth) return;
   let indicator = nav.querySelector(".tab-indicator");
   if (!indicator) {
     indicator = el("span", { cls: "tab-indicator", "aria-hidden": "true" });
     nav.prepend(indicator);
     instant = true;
   }
-  if (!active) return;
+  const width = `${active.offsetWidth}px`;
+  const height = `${active.offsetHeight}px`;
+  const transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0px)`;
+  if (indicator.style.width === width && indicator.style.height === height && indicator.style.transform === transform) return;
   if (instant) indicator.classList.add("is-instant");
-  indicator.style.width = `${active.offsetWidth}px`;
-  indicator.style.height = `${active.offsetHeight}px`;
-  indicator.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+  indicator.style.width = width;
+  indicator.style.height = height;
+  indicator.style.transform = transform;
   nav.classList.add("has-indicator");
   if (instant) {
     indicator.getBoundingClientRect();
@@ -1039,7 +1248,7 @@ function setPage(name, focus = false) {
     button.setAttribute("aria-pressed", String(active));
     if (active && focus) button.focus();
   }
-  syncTabIndicator(previous === page);
+  syncTabIndicator(byId("view-tabs"), previous === page);
   byId("view-catalog").hidden = page !== "catalog";
   byId("view-pets").hidden = page !== "pets";
   byId("view-counter").hidden = page !== "counter";
@@ -1661,7 +1870,7 @@ function applyPetSnapshot(snapshot, { fromCache = false } = {}) {
     const labor = (pet.labor_info ?? []).map(item => {
       const name = laborNames[String(item.laborId)] ?? `工种 #${item.laborId}`;
       return {
-        name, grade: item.laborGrade ?? 0,
+        id: Number(item.laborId), name, grade: item.laborGrade ?? 0,
         satiety: item.satiety_val ?? null,
         range: species?.labor.find(entry => entry.name === name),
       };
@@ -2240,7 +2449,7 @@ function comprehensionGrade(level, rankNames) {
 function resolvePetTalent(id, talent) {
   const name = String(talent?.name ?? "").trim();
   if (name && name !== "0") {
-    return { name, level: talent.level ?? 0, desc: talent.desc ?? "" };
+    return { id: Number(id), name, level: talent.level ?? 0, desc: String(talent.desc ?? ""), laborId: petTalentLaborId(id) };
   }
   if (String(id) === "50010220") {
     return { name: "促进孵化", level: 2, desc: "所有奇波蛋孵化时间-1350秒。" };
@@ -2871,6 +3080,16 @@ function bindEvents() {
   for (const button of byId("catalog-subnav").querySelectorAll("button[data-subview]")) {
     button.addEventListener("click", () => setCatalogSubview(button.dataset.subview));
   }
+  const guideTabs = byId("guide-tabs");
+  for (const button of guideTabs.querySelectorAll("button[data-guide]")) {
+    button.addEventListener("click", () => {
+      const next = button.dataset.guide;
+      if (catalogGuideTab === next) return;
+      catalogGuideTab = next;
+      renderHomesteadGuides(true);
+      enterView(byId("guide-panel-content"), { x: next === "ranch" ? 14 : -14, opacity: .35, duration: motionSwap });
+    });
+  }
   for (const button of byId("catalog-scope").querySelectorAll("button[data-scope]")) {
     button.addEventListener("click", () => setCatalogScope(button.dataset.scope));
   }
@@ -2878,7 +3097,11 @@ function bindEvents() {
     setPage("pets");
     openPetSettings();
   });
-  new ResizeObserver(() => syncTabIndicator(true)).observe(byId("view-tabs"));
+  const tabResize = new ResizeObserver(entries => {
+    for (const { target } of entries) syncTabIndicator(target, true);
+  });
+  tabResize.observe(byId("view-tabs"));
+  tabResize.observe(guideTabs);
   byId("pets-query").addEventListener("input", () => {
     clearTimeout(petQueryTimer);
     petQueryTimer = setTimeout(renderPets, 110);
@@ -3202,8 +3425,8 @@ async function start() {
     style.setProperty("--gallery-duration", `${motion.galleryDuration}ms`);
   }
   await restoreIcon();
-  const [catalog, recommendations, points, landmarks, flis, evolutions, guides] = await Promise.all(
-    ["catalog", "recommendations", "capture-points", "map-landmarks", "bwiki-flis", "evolutions", "homestead-guides"].map(async name => {
+  const [catalog, recommendations, points, landmarks, flis, evolutions, guides, outputRates] = await Promise.all(
+    ["catalog", "recommendations", "capture-points", "map-landmarks", "bwiki-flis", "evolutions", "homestead-guides", "labor-output-rates"].map(async name => {
       const response = await fetch(`./data/${name}.json`);
       if (!response.ok) throw new Error(`无法读取本地资料：${name}`);
       return response.json();
@@ -3216,6 +3439,7 @@ async function start() {
   }));
   kiboById = new Map(rows.map(row => [row.id, row]));
   homesteadGuides = guides;
+  laborOutputRates = outputRates;
   evolutionById = new Map();
   for (const chain of evolutions.chains ?? []) {
     for (const node of chain) evolutionById.set(String(node.id), chain);
