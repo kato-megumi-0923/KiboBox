@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"io/fs"
 	"log"
 	"os"
@@ -28,7 +29,7 @@ type buildInfo struct {
 }
 
 func loadBuildInfo() buildInfo {
-	fallback := buildInfo{Version: "0.3.3", Display: "0.3.3"}
+	fallback := buildInfo{Version: "0.3.4", Display: "0.3.4"}
 	raw, err := frontend.ReadFile("web/version.json")
 	if err != nil {
 		return fallback
@@ -84,10 +85,15 @@ func preload(build buildInfo) string {
 	// Use the same Snappy preset and tileSpring settings as MyGo's native gallery.
 	snappy, snappyDuration := webSpring(ui.Snappy.Spring)
 	gallery, galleryDuration := webSpring(ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.12})
+	settingsSwap, settingsSwapDuration := webSpring(ui.SpringOptions{Duration: 260 * time.Millisecond})
+	settingsSegment, settingsSegmentDuration := webSpring(ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08})
+	settingsOpen, settingsOpenDuration := webSpring(ui.SpringOptions{Duration: 360 * time.Millisecond, Bounce: 0.12})
 	return previousLayout() + fmt.Sprintf(
 		"window.kiboMotion = {snappy: %q, snappyDuration: %d, gallery: %q, galleryDuration: %d};"+
+			"window.kiboSettingsMotion = {swap: %q, swapDuration: %d, segment: %q, segmentDuration: %d, open: %q, openDuration: %d};"+
 			"window.kiboVersion = {version: %q, build: %q, display: %q};",
 		snappy, snappyDuration, gallery, galleryDuration,
+		settingsSwap, settingsSwapDuration, settingsSegment, settingsSegmentDuration, settingsOpen, settingsOpenDuration,
 		build.Version, build.Build, build.Display,
 	)
 }
@@ -133,16 +139,32 @@ func main() {
 	mygo.App.WhenReady(func() {
 		// 新版本能正常跑满 30 秒才删旧 exe，启动即崩时还留有回退余地。
 		time.AfterFunc(30*time.Second, cleanupOldExecutable)
-		mygo.NewWindow(mygo.WindowOptions{
+		window := mygo.NewWindow(mygo.WindowOptions{
 			Title:           "KiboBox " + build.Display,
 			Width:           1260,
 			Height:          900,
 			MinWidth:        700,
 			MinHeight:       560,
 			StateKey:        "catalog",
-			BackgroundColor: "#f4f4f6",
+			TitleBarStyle:   mygo.TitleBarHidden,
+			TitleBarHeight:  60,
+			BackgroundColor: "light-dark(#f4f4f6, #141416)",
 			URL:             "/",
 			Page:            mygo.PageOptions{PreloadScript: preload(build)},
+		})
+		window.Page().OnThemeColorChanged(func(canvas color.NRGBA, ok bool) {
+			source := mygo.ThemeSystem
+			background := "light-dark(#f4f4f6, #141416)"
+			if ok {
+				source = mygo.ThemeLight
+				if canvas.R < 128 {
+					source = mygo.ThemeDark
+				}
+				// 页面自己选了浅色/深色时，背板也跟着走，免得启动那一下闪成系统的颜色。
+				background = fmt.Sprintf("#%02x%02x%02x", canvas.R, canvas.G, canvas.B)
+			}
+			window.SetWindowButtonsTheme(source)
+			_ = window.SetBackgroundColor(background)
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

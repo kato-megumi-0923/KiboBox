@@ -2,9 +2,9 @@
   "name": "KiboBox",
   "slug": "kibobox",
   "identifier": "com.mygo.kibobox",
-  "version": "0.3.3",
-  "icon": "web/icons/brand.png",
-  "out": "build/mygo",
+  "version": "0.3.4",
+  "icon": "web/data/art/500609.png",
+  "out": "build",
   "windows": {
     "displayName": "KiboBox"
   }

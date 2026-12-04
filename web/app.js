@@ -39,12 +39,134 @@ function openDialog(dialog) {
   dialog.scrollTop = 0;
   dialog.scrollLeft = 0;
   const source = document.activeElement?.getBoundingClientRect();
+  const grows = dialog.classList.contains("settings-dialog");
+  if (grows) delete dialog.dataset.grow;
   dialog.showModal();
   if (!source?.width || !source.height) return;
+  if (grows) {
+    const width = dialog.offsetWidth;
+    const height = dialog.offsetHeight;
+    const scale = Math.min(Math.max(source.width / width, source.height / height, 0.06), 1);
+    dialog.style.transformOrigin = "center";
+    dialog.style.setProperty("--settings-source-x", `${source.left + (source.width - width) / 2 - dialog.offsetLeft}px`);
+    dialog.style.setProperty("--settings-source-y", `${source.top + (source.height - height) / 2 - dialog.offsetTop}px`);
+    dialog.style.setProperty("--settings-source-scale", scale);
+    dialog.dataset.grow = "";
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const motion = window.kiboSettingsMotion;
+      entrances.get(dialog)?.cancel();
+      entrances.set(dialog, dialog.animate([
+        { opacity: .35, transform: "var(--settings-source-pose)" },
+        { opacity: 1, offset: .2 },
+        { opacity: 1, transform: "none" },
+      ], { duration: motion?.openDuration ?? 360, easing: motion?.open ?? motionEase }));
+    }
+    return;
+  }
   const bounds = dialog.getBoundingClientRect();
   const x = Math.max(0, Math.min(bounds.width, source.left + source.width / 2 - bounds.left));
   const y = Math.max(0, Math.min(bounds.height, source.top + source.height / 2 - bounds.top));
   dialog.style.transformOrigin = `${x}px ${y}px`;
+}
+
+function bindSettingsNavigation(dialog) {
+  const search = dialog.querySelector(".settings-search input");
+  const content = dialog.querySelector(".settings-content");
+  const buttons = [...dialog.querySelectorAll("[data-settings-target]")];
+  const pages = [...content.querySelectorAll("[data-settings-page]")];
+  const empty = content.querySelector(".settings-empty[role='status']");
+  let selected = buttons[0].dataset.settingsTarget;
+  let showing = selected;
+  let outgoing;
+  const scroll = new Map();
+
+  function render(animate = dialog.open) {
+    const query = search.value.trim().toLocaleLowerCase();
+    const next = query ? "search" : selected;
+    const switching = animate && next !== showing;
+    const moving = switching && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (next !== showing) scroll.set(showing, content.scrollTop);
+    if (moving) {
+      outgoing?.remove();
+      outgoing = content.cloneNode(true);
+      outgoing.classList.add("settings-outgoing");
+      outgoing.inert = true;
+      outgoing.setAttribute("aria-hidden", "true");
+      outgoing.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+      outgoing.querySelectorAll("input, button").forEach(node => {
+        node.removeAttribute("name");
+        node.setAttribute("form", "");
+      });
+      content.after(outgoing);
+      outgoing.scrollTop = content.scrollTop;
+      const previous = outgoing;
+      previous.animate([{ opacity: getComputedStyle(content).opacity }, { opacity: 0 }], {
+        duration: 60, easing: "ease-in",
+      }).finished.then(() => previous.remove());
+      // finished 在某些情况下（动画被跳过或元素不在渲染树里）不会兑现，兜一手定时清理。
+      setTimeout(() => previous.remove(), 200);
+    }
+    buttons.forEach(button => {
+      button.setAttribute("aria-pressed", String(!query && button.dataset.settingsTarget === selected));
+    });
+    for (const page of pages) {
+      const categoryMatch = page.querySelector("h3").textContent.toLocaleLowerCase().includes(query);
+      const cards = [...page.querySelectorAll(".settings-card")];
+      for (const card of cards) {
+        const rows = [...card.querySelectorAll(".settings-row")];
+        const heading = card.previousElementSibling;
+        const headingMatch = heading?.matches("h4") && heading.textContent.toLocaleLowerCase().includes(query);
+        const cardMatch = categoryMatch || headingMatch || card.title.toLocaleLowerCase().includes(query) ||
+          (card.classList.contains("settings-search-item") && card.textContent.toLocaleLowerCase().includes(query));
+        for (const row of rows) {
+          const terms = [row.textContent, ...Array.from(row.querySelectorAll("[title]"), node => node.title)];
+          row.hidden = !cardMatch && !terms.some(text => text.toLocaleLowerCase().includes(query));
+        }
+        card.hidden = rows.length ? rows.every(row => row.hidden) : !cardMatch;
+      }
+      page.hidden = query ? !categoryMatch && cards.every(card => card.hidden) : page.dataset.settingsPage !== selected;
+      for (const heading of page.querySelectorAll("h4")) heading.hidden = heading.nextElementSibling.hidden;
+    }
+    empty.hidden = pages.some(page => !page.hidden);
+    if (next === "search") content.scrollTop = 0;
+    else if (next !== showing) content.scrollTop = scroll.get(next) ?? 0;
+    if (next !== showing) {
+      entrances.get(content)?.cancel();
+      for (const page of pages) entrances.get(page)?.cancel();
+    }
+    if (moving) {
+      const motion = window.kiboSettingsMotion;
+      const timing = { duration: motion?.swapDuration ?? 260, easing: motion?.swap ?? motionEase };
+      entrances.set(content, content.animate([{ opacity: 0 }, { opacity: 1 }], timing));
+      if (next !== "search") {
+        const page = pages.find(page => page.dataset.settingsPage === selected);
+        entrances.set(page, page.animate([{ transform: "translateY(8px)" }, { transform: "none" }], timing));
+      }
+    }
+    showing = next;
+  }
+
+  function showPage(key, animate) {
+    selected = key;
+    search.value = "";
+    render(animate);
+  }
+
+  // 重新打开时停在上次看的分类，不每次都跳回第一个。
+  dialog.addEventListener("settings-open", () => showPage(selected, false));
+  buttons.forEach(button => button.addEventListener("click", () => showPage(button.dataset.settingsTarget)));
+  search.addEventListener("input", () => render());
+  search.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+    if (event.key !== "Escape" || !search.value || event.isComposing) return;
+    event.preventDefault();
+    showPage(selected);
+  });
+  dialog.addEventListener("invalid", event => {
+    const field = event.target;
+    if (field !== field.form.querySelector("input:invalid") || !field.closest("[hidden]")) return;
+    showPage(field.closest("[data-settings-page]").dataset.settingsPage, false);
+  }, true);
 }
 const selected = new Map();
 let rows = [];
@@ -75,7 +197,7 @@ let descending = false;
 let view = "grid";
 let layoutDraft = [];
 let activeFilter = null;
-let currentIcon = "brand";
+let currentIcon = "500609";
 let queryFrame = 0;
 const pageKey = "kibobox.page";
 const liveKey = "kibobox.pets-live";
@@ -172,9 +294,18 @@ async function applyIcon(variant) {
 }
 
 async function restoreIcon() {
+  // 没存过选择就用默认图标；页眉标志先跟上，原生窗口图标调用失败也不会不一致。
+  let stored = null;
   try {
-    const variant = localStorage.getItem(iconKey);
-    if (variant && variant !== currentIcon && iconVariants.has(variant)) await applyIcon(variant);
+    stored = localStorage.getItem(iconKey);
+  } catch {
+    // 读不到本地配置就用默认值。
+  }
+  const variant = stored && iconVariants.has(stored) ? stored : currentIcon;
+  currentIcon = variant;
+  byId("brand-icon").src = variant === "brand" ? "./icons/brand.png" : `./data/art/${variant}.png`;
+  try {
+    await window.mygo.call("IconSettings.Apply", variant);
   } catch (error) {
     console.warn("无法恢复程序图标", error);
   }
@@ -198,7 +329,42 @@ function resolveTheme(pref) {
 }
 
 function applyTheme(pref = themePref()) {
-  document.documentElement.dataset.theme = resolveTheme(pref);
+  const theme = resolveTheme(pref);
+  document.documentElement.dataset.theme = theme;
+  byId("window-theme-color").content = theme === "dark" ? "#141416" : "#f4f4f6";
+}
+
+let themeTransition;
+function revealTheme(pref, control) {
+  const root = document.documentElement;
+  const previous = themeTransition;
+  themeTransition = undefined;
+  previous?.skipTransition();
+  if (!document.startViewTransition || root.dataset.theme === resolveTheme(pref) ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    root.classList.remove("settings-theme-reveal");
+    applyTheme(pref);
+    return;
+  }
+  const rect = control.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.style.setProperty("--theme-reveal-x", `${x}px`);
+  root.style.setProperty("--theme-reveal-y", `${y}px`);
+  root.style.setProperty("--theme-reveal-radius", `${radius}px`);
+  root.classList.add("settings-theme-reveal");
+  const transition = document.startViewTransition(() => {
+    if (themeTransition === transition) applyTheme(pref);
+  });
+  themeTransition = transition;
+  // Skipped transitions can reject ready, but still finish the DOM update.
+  transition.ready.catch(() => {});
+  transition.finished.finally(() => {
+    if (themeTransition !== transition) return;
+    themeTransition = undefined;
+    root.classList.remove("settings-theme-reveal");
+  });
 }
 
 function watchSystemTheme() {
@@ -308,15 +474,19 @@ function updateCatalogScope() {
     if (available) button.removeAttribute("title");
     else button.title = "导入含图鉴记录的奇波 JSON 后可查看";
   }
+  syncTabIndicator(host);
   byId("catalog-unlock-hint").hidden = !catalogStatusReady || catalogScopeAvailable;
 }
 
 function setCatalogScope(scope) {
   if (scope !== "all" && !catalogScopeAvailable) return;
   if (catalogScope === scope) return;
+  // 按「全部 → 已开 → 未开」的顺序决定内容往哪边滑，跟切标签一致。
+  const travel = Math.sign(["all", "unlocked", "locked"].indexOf(scope) -
+    ["all", "unlocked", "locked"].indexOf(catalogScope));
   catalogScope = scope;
   updateCatalogScope();
-  renderResults(true);
+  renderResults(false, travel);
 }
 
 function applyPetCatalog(data) {
@@ -353,8 +523,10 @@ function setCatalogSubview(next, animate = true) {
   for (const button of byId("catalog-subnav").querySelectorAll("button[data-subview]")) {
     button.setAttribute("aria-pressed", String(button.dataset.subview === catalogSubview));
   }
+  syncTabIndicator(byId("catalog-subnav"));
   byId("catalog-list-panel").hidden = catalogSubview !== "list";
   byId("catalog-guides-panel").hidden = catalogSubview !== "guides";
+  if (changed) window.scrollTo(0, 0);
   if (catalogSubview === "guides") {
     guidesDirty = false;
     renderHomesteadGuides();
@@ -707,7 +879,29 @@ function renderHomesteadGuides(animate = false) {
   host.replaceChildren(body);
 }
 
-function renderResults(animate = false) {
+// 换列表时把旧列表留在原位淡出，盖住替换瞬间的空档（图片重新解码、网格重排），
+// 否则整屏卡片一起换会"闪一下"。
+function swapResults(next, travel) {
+  const host = byId("results");
+  const previous = host.firstElementChild;
+  if (previous) previous.remove();
+  host.append(next);
+  if (!travel) return;
+  enterView(next, { x: 14 * travel, opacity: .35, duration: motionSwap });
+  if (!previous) return;
+  previous.style.position = "absolute";
+  previous.style.top = "0";
+  previous.style.left = "0";
+  previous.style.right = "0";
+  previous.style.pointerEvents = "none";
+  host.append(previous);
+  const fade = previous.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motionSwap, easing: motionEase });
+  fade.finished.then(() => previous.remove(), () => previous.remove());
+  // finished 万一不兑现也要收走，否则旧列表会一直盖在新列表上面。
+  setTimeout(() => previous.remove(), motionSwap + 200);
+}
+
+function renderResults(animate = false, travel = 0) {
   const terms = getTerms();
   const spec = sorts.get(byId("sort").value);
   const explicitScope = byId("scope").value;
@@ -732,14 +926,17 @@ function renderResults(animate = false) {
     const empty = !scopeRows.length
       ? (catalogScope === "locked" ? "这个范围内没有未开的奇波。" : "还没有已开的奇波。")
       : "没有匹配的奇波，试试放宽筛选条件。";
-    byId("results").replaceChildren(el("p", { cls: "empty", text: empty }));
+    const notice = el("p", { cls: "empty", text: empty });
+    if (travel) swapResults(notice, travel);
+    else byId("results").replaceChildren(notice);
     return;
   }
   const result = view === "grid"
     ? el("div", { cls: "grid" }, found.map(record => renderCard(record, spec)))
     : renderTable(found, spec);
-  if (animate === true) result.classList.add("result-arrive");
-  byId("results").replaceChildren(result);
+  if (!travel && animate === true) result.classList.add("result-arrive");
+  if (travel) swapResults(result, travel);
+  else byId("results").replaceChildren(result);
 }
 
 function elementGroup(row) {
@@ -850,7 +1047,8 @@ function renderFilters() {
 function openFilter(name) {
   const terms = getTerms();
   const counts = new Map();
-  for (const row of rows) {
+  // 计数必须和结果列表同源：切到「已开 / 未开」后，选项旁的数字也该只数这个范围。
+  for (const row of catalogScopeRows()) {
     if (!matches(row, terms, name)) continue;
     for (const value of row.facets[name]) counts.set(value, (counts.get(value) ?? 0) + 1);
   }
@@ -892,7 +1090,7 @@ function renderLayout() {
     box.addEventListener("change", () => { item.visible = box.checked; });
     const controls = [-1, 1].map(offset => {
       const action = offset < 0 ? "上移" : "下移";
-      const button = el("button", { type: "button", cls: "outline", text: offset < 0 ? "↑" : "↓", "aria-label": `${action}${item.name}` });
+      const button = el("button", { type: "button", cls: "settings-action", text: offset < 0 ? "↑" : "↓", "aria-label": `${action}${item.name}`, title: `${action}${item.name}` });
       button.disabled = index + offset < 0 || index + offset >= layoutDraft.length;
       button.addEventListener("click", () => {
         layoutDraft.splice(index + offset, 0, ...layoutDraft.splice(index, 1));
@@ -904,7 +1102,12 @@ function renderLayout() {
       });
       return button;
     });
-    return el("div", { cls: "layout-row" }, [el("label", {}, [box, el("span", { text: item.name })]), ...controls]);
+    box.className = "settings-switch";
+    box.setAttribute("role", "switch");
+    return el("div", { cls: "settings-row layout-row" }, [
+      el("label", { title: "控制筛选项是否显示。" }, [el("span", { cls: "settings-label", text: item.name }), box]),
+      ...controls,
+    ]);
   }));
 }
 
@@ -1370,6 +1573,8 @@ function setPage(name, focus = false) {
     stopAllPetIcons();
   }
   if (previous !== page) {
+    // 换页统一回到顶部，避免长页切长页时停在上一个页面的滚动位置。
+    window.scrollTo(0, 0);
     const direction = Math.sign(pages.indexOf(page) - pages.indexOf(previous));
     enterView(byId(`view-${page}`), { x: 16 * direction, opacity: .28, duration: motionPage });
   }
@@ -1718,6 +1923,7 @@ async function choosePets() {
 function setPetsLive(on, { persist = true } = {}) {
   petsLive = Boolean(on);
   byId("pets-live").setAttribute("aria-pressed", String(petsLive));
+  byId("pets-settings-live").checked = petsLive;
   if (persist) {
     try {
       localStorage.setItem(liveKey, petsLive ? "1" : "0");
@@ -1738,7 +1944,10 @@ async function syncPets() {
   try {
     const stat = await petCall("Current");
     if (!stat?.path || !stat.exists) return;
-    if (stat.path === petPath && stat.modified === petModified && stat.size === petSize) return;
+    // 状态不干净（文件丢了又放回、上次读取失败）时，即使 stat 没变也要重读一次，
+    // 否则实时同步会一直卡在警告态，只能手动点刷新。
+    if (petSourceState === "ok" && stat.path === petPath &&
+        stat.modified === petModified && stat.size === petSize) return;
     petPath = stat.path;
     await refreshPets();
   } catch (error) {
@@ -1796,17 +2005,16 @@ async function runPetRefresh({ silent = false } = {}) {
         showPetSourceUnavailable();
         return;
       }
-      if (stat.path === petPath && stat.modified === petModified && stat.size === petSize) {
-        if (petSourceState === "cache") {
-          petSourceState = "ok";
-          renderPetSource();
-        }
+      // 只有状态干净时才敢按 stat 提前返回。文件可能是丢了又被放回原位（同名、同时间、同大小），
+      // 也可能是上次读取失败——这两种情况只翻标志位会把旧数据当成已同步，所以退回去真正重读一次。
+      if (petSourceState === "ok" && stat.path === petPath &&
+          stat.modified === petModified && stat.size === petSize) {
         return;
       }
     }
     const snapshot = await petCall("Load", petPath);
     applyPetSnapshot(snapshot);
-    byId("pets-settings-path").textContent = petPath || "未选择数据文件";
+    renderPetSettingsPath();
   } catch (error) {
     console.error("无法读取奇波数据", error);
     // 只有加载成功才覆盖；失败时保留手上这份数据，避免仓库页被清空。
@@ -2077,26 +2285,51 @@ function houseOption(value, label, count) {
 
 const selectMenus = new WeakMap();
 
+function measureMenuWidth(filter, anchor) {
+  const panel = filter.querySelector(".pets-multi-options");
+  if (!panel) return anchor.width;
+  // 让面板按内容撑开量一次，量完立刻还原，不留在元素上。
+  // 用 offsetWidth 而不是 getBoundingClientRect：关闭态带 scale(.97) 的入场变换，
+  // rect 会被缩到 97%，量出来总是偏窄。
+  panel.style.setProperty("--menu-width", "max-content");
+  let width = panel.offsetWidth;
+  // 滚动容器的 max-content 对竖向滚动条算得不一定准，按实际溢出补齐，
+  // 否则打开后会多出一条横向滚动条。
+  panel.style.setProperty("--menu-width", `${width}px`);
+  for (let pass = 0; pass < 3 && panel.scrollWidth > panel.clientWidth; pass++) {
+    width += panel.scrollWidth - panel.clientWidth;
+    panel.style.setProperty("--menu-width", `${width}px`);
+  }
+  panel.style.removeProperty("--menu-width");
+  return Math.max(width, anchor.width);
+}
+
 function positionDropdown(filter, summary) {
   const edge = 8;
   const gap = 5;
   const viewport = document.documentElement;
   const anchor = summary.getBoundingClientRect();
-  const width = Math.min(Math.max(summary.offsetWidth, Number(filter.dataset.menuWidth)), viewport.clientWidth - edge * 2);
-  const left = Math.max(edge, Math.min(anchor.left, viewport.clientWidth - edge - width));
-  const above = anchor.top - gap - edge;
+  // 吸顶页眉会遮住窗口上沿，向上展开时这块空间不能算进去。
+  const header = document.querySelector(".top");
+  const ceiling = Math.max(edge, header ? header.getBoundingClientRect().bottom : 0);
+  const above = anchor.top - gap - ceiling;
   const below = viewport.clientHeight - anchor.bottom - gap - edge;
   const height = Math.min(280, viewport.clientHeight * .55);
   const opensUp = below < height && above > below;
   filter.dataset.opensUp = String(opensUp);
+  filter.style.setProperty("--menu-height", `${Math.max(0, Math.min(height, opensUp ? above : below))}px`);
+  // 宽度以最长的一项为准（计数、名字都会变，所以每次打开都重新量），
+  // 但不会比触发按钮本身还窄。
+  const width = Math.min(measureMenuWidth(filter, anchor), viewport.clientWidth - edge * 2);
+  // 以触发按钮为中心展开，只有贴到窗口边缘时才被挤回可视区。
+  const centered = anchor.left + (anchor.width - width) / 2;
+  const left = Math.max(edge, Math.min(centered, viewport.clientWidth - edge - width));
   filter.style.setProperty("--menu-width", `${width}px`);
   filter.style.setProperty("--menu-offset", `${left - anchor.left}px`);
-  filter.style.setProperty("--menu-height", `${Math.max(0, Math.min(height, opensUp ? above : below))}px`);
 }
 
-function setupDropdown(filter, summary, panel, minWidth = 172) {
+function setupDropdown(filter, summary, panel) {
   filter.setAttribute("name", "app-dropdown");
-  filter.dataset.menuWidth = minWidth;
   summary.addEventListener("click", () => {
     if (!filter.open) positionDropdown(filter, summary);
   });
@@ -2135,7 +2368,7 @@ function setupSelectMenu(select) {
   filter.hidden = select.hidden;
   select.after(filter);
   select.hidden = true;
-  setupDropdown(filter, summary, panel, isHouseMenu ? 240 : undefined);
+  setupDropdown(filter, summary, panel);
   select.addEventListener("change", () => syncSelectMenu(select));
   panel.addEventListener("click", event => {
     const button = event.target.closest("button[data-value]");
@@ -2202,7 +2435,7 @@ function setupPetMultiFilter(id, label, choices) {
     summary.setAttribute("aria-label", `${label}：${text}`);
     filter.dataset.active = String(selected.length > 0);
     clear.disabled = selected.length === 0;
-    if (render) renderPets();
+    if (render) renderPets(true);
   };
   // 静默重置：跳转定位时先清条件，最后统一渲染一次，避免每清一个筛选项就重绘。
   const reset = ({ render = true } = {}) => {
@@ -2266,7 +2499,7 @@ function setReleaseFilter(tier) {
   releaseFilter = tier;
   if (tier) selectedPetBox = "";
   updatePetFilters();
-  renderPets();
+  renderPets(true);
 }
 
 function updateReleaseFilterUI() {
@@ -2514,7 +2747,7 @@ function applyPetFilters(filters, { render = true } = {}) {
   sort.querySelector('[value="labor"]').disabled = laborCount !== 1;
   if (laborCount !== 1 && sort.value === "labor") sort.value = "box";
   syncSelectMenu(sort);
-  if (render) renderPets();
+  if (render) renderPets(true);
 }
 
 function petLaborScore(row, labor) {
@@ -2550,7 +2783,7 @@ function matchesPetFilters(row, filters) {
   return variantOK && others.every(kind => kinds[kind]);
 }
 
-function renderPets() {
+function renderPets(animate = false) {
   if (!petRows.length) return;
   renderPetHouseNavigation();
   const terms = byId("pets-query").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -2606,6 +2839,9 @@ function renderPets() {
   renderPetDetail(found.find(row => row.pet.guid === selectedGuid) ?? null);
   syncCardPlayback();
   if (petsTab === "star") renderStarGaps();
+  // 筛选/排序后给一次轻淡入（跟图鉴结果区同一套），避免列表"啪"地换掉；
+  // 输入框逐字搜索不触发，否则一边打字一边淡会闪。
+  if (animate === true) enterView(byId("pets-cards"), { y: 10, opacity: .48, duration: 260 });
 }
 
 const petsTabKey = "kibobox.pets-tab";
@@ -2726,13 +2962,12 @@ function renderStarGaps() {
   groupsHost.replaceChildren(...buckets.map(bucket => {
     const details = el("details", { cls: "pets-star-group" });
     if (bucket.open) details.open = true;
-    details.append(
-      el("summary", {}, [
-        el("span", { text: bucket.title }),
-        el("span", { cls: "muted", text: `${bucket.items.length} 个物种` }),
-      ]),
-      ...bucket.items.map(renderStarRow),
-    );
+    const head = el("summary", {}, [
+      el("span", { text: bucket.title }),
+      el("span", { cls: "muted", text: `${bucket.items.length} 个物种` }),
+    ]);
+    head.addEventListener("click", animatePetSection);
+    details.append(head, el("div", { cls: "pets-star-body" }, bucket.items.map(renderStarRow)));
     return details;
   }));
 }
@@ -2879,16 +3114,25 @@ function loadPetDetailSections() {
 
 function openPetSettings() {
   const form = byId("pets-settings-form");
-  byId("pets-settings-path").textContent = petPath || "未选择数据文件";
+  renderPetSettingsPath();
+  byId("pets-settings-path").parentElement.open = false;
   form.elements.namedItem("detailDefault").value = petDetailDefaultCollapsed ? "collapsed" : "expanded";
   const host = byId("pets-settings-sections");
   host.replaceChildren(...petDetailSectionDefs.map(([key, label]) => {
-    const checkbox = el("input", { type: "checkbox", name: key });
+    const checkbox = el("input", { cls: "settings-switch", type: "checkbox", role: "switch", name: key });
     checkbox.checked = Boolean(petDetailSections[key]);
-    return el("label", { cls: "option-row" }, [checkbox, el("span", { text: label })]);
+    return el("label", { cls: "settings-row" }, [el("span", { cls: "settings-label", text: label }), checkbox]);
   }));
   fillReleaseSettings(form);
-  openDialog(byId("pets-settings-dialog"));
+  const dialog = byId("pets-settings-dialog");
+  dialog.dispatchEvent(new Event("settings-open"));
+  openDialog(dialog);
+}
+
+function renderPetSettingsPath() {
+  const value = byId("pets-settings-path");
+  value.textContent = petPath ? petPath.split(/[\\/]/).slice(-2).join("\\") : "未选择数据文件";
+  value.title = petPath || "选择数据文件";
 }
 
 function fillReleaseSettings(form, config) {
@@ -2905,17 +3149,22 @@ function fillReleaseSettings(form, config) {
     const input = form.elements.namedItem(name);
     if (input) input.checked = Boolean(config[name]);
   }
-  byId("release-exempt-boxes").replaceChildren(...petBoxes.map(item => {
-    const checkbox = el("input", { type: "checkbox", name: "exemptBox", value: item.name });
-    checkbox.checked = releaseBoxExempt(item.name, config);
-    return el("label", { cls: "option-row" }, [
-      checkbox, el("span", { text: `${item.name}（${item.count} 只）` }),
-    ]);
-  }));
+  renderReleaseExemptBoxes(config);
   releaseWhitelistDraft = new Set((config.whitelistSpeciesIds ?? []).map(Number));
   byId("release-species-query").value = "";
   renderReleaseWhitelist();
   renderReleaseSpeciesResults();
+}
+
+function renderReleaseExemptBoxes(config, draft = new Map()) {
+  byId("release-exempt-boxes").replaceChildren(...petBoxes.map(item => {
+    const checkbox = el("input", { cls: "settings-switch", type: "checkbox", role: "switch", name: "exemptBox", value: item.name });
+    checkbox.checked = draft.get(item.name) ?? releaseBoxExempt(item.name, config);
+    return el("label", { cls: "settings-row" }, [
+      el("span", { cls: "settings-label", text: `${item.name}（${item.count} 只）` }), checkbox,
+    ]);
+  }));
+  byId("release-exempt-empty").hidden = Boolean(petBoxes.length);
 }
 
 function renderReleaseWhitelist() {
@@ -2977,19 +3226,22 @@ function renderReleaseSpeciesResults() {
 }
 
 function animatePetSection(event) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  event.preventDefault();
   const section = event.currentTarget.parentElement;
-  const body = section.querySelector(".pet-section-body");
+  const body = section.querySelector(".pet-section-body, .pets-star-body");
+  if (!body || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  event.preventDefault();
   const currentHeight = section.open ? body.getBoundingClientRect().height : 0;
   const opening = !section.open || section.classList.contains("is-collapsing");
   entrances.get(body)?.cancel();
   section.open = true;
   section.classList.toggle("is-collapsing", !opening);
   const fullHeight = body.getBoundingClientRect().height;
+  const targetHeight = opening ? fullHeight : 0;
+  // 高度差越大走得越久：几行的分组 190ms 刚好，上千像素的分组用 190ms 就成了"啪"地弹开。
+  const duration = Math.min(420, Math.max(motionSwap, Math.round(Math.abs(targetHeight - currentHeight) * .3)));
   const animation = body.animate(
-    [{ height: `${currentHeight}px`, overflow: "hidden" }, { height: `${opening ? fullHeight : 0}px`, overflow: "hidden" }],
-    { duration: motionSwap, easing: motionEase, fill: "both" },
+    [{ height: `${currentHeight}px`, overflow: "hidden" }, { height: `${targetHeight}px`, overflow: "hidden" }],
+    { duration, easing: motionEase, fill: "both" },
   );
   entrances.set(body, animation);
   animation.finished.then(() => {
@@ -3408,6 +3660,10 @@ function bindEvents() {
   tabResize.observe(byId("view-tabs"));
   tabResize.observe(guideTabs);
   tabResize.observe(byId("pets-tabs"));
+  // 图鉴这三组分段控件也要滑动指示器；页面从隐藏变可见时 RO 会补建一次（不带动画）。
+  for (const nav of [byId("catalog-subnav"), byId("catalog-scope"), byId("grid-view").closest(".views")]) {
+    tabResize.observe(nav);
+  }
   byId("pets-query").addEventListener("input", () => {
     clearTimeout(petQueryTimer);
     petQueryTimer = setTimeout(renderPets, 110);
@@ -3438,7 +3694,7 @@ function bindEvents() {
   });
   byId("pets-house-prev").addEventListener("click", () => stepPetBox(-1));
   byId("pets-house-next").addEventListener("click", () => stepPetBox(1));
-  byId("pets-sort").addEventListener("change", renderPets);
+  byId("pets-sort").addEventListener("change", () => renderPets(true));
   initPetFilterForm();
   const petFilterDialog = byId("pets-filter-dialog");
   const petFilterForm = byId("pets-filter-form");
@@ -3483,6 +3739,8 @@ function bindEvents() {
       details.open = false;
     }
     updatePetFilterDependencies();
+    // reset() 不会触发 change，互斥提示得手动收一次。
+    updateSpecialHint();
   });
   petFilterForm.addEventListener("submit", event => {
     event.preventDefault();
@@ -3491,10 +3749,25 @@ function bindEvents() {
     byId("pets-filter-open").focus();
   });
   byId("pets-live").addEventListener("click", () => setPetsLive(!petsLive));
+  byId("pets-settings-live").addEventListener("change", event => setPetsLive(event.target.checked));
   byId("pets-refresh").addEventListener("click", () => refreshPets());
-  byId("pets-choose").addEventListener("click", choosePets);
+  byId("pets-choose").addEventListener("click", async () => {
+    const previousBoxes = petBoxes;
+    await choosePets();
+    const path = byId("pets-settings-path");
+    renderPetSettingsPath();
+    path.parentElement.open = false;
+    if (petSettingsDialog.open && previousBoxes !== petBoxes) {
+      const mode = petSettingsForm.dataset.exemptBoxes;
+      const draft = mode === "edited" ? new Map(Array.from(
+        byId("release-exempt-boxes").querySelectorAll("input"), input => [input.value, input.checked])) : new Map();
+      renderReleaseExemptBoxes(mode === "reset" ? defaultReleaseConfig() : loadReleaseConfig(), draft);
+    }
+    if (petSettingsDialog.open && !path.closest("[hidden]")) path.focus();
+  });
   const petSettingsDialog = byId("pets-settings-dialog");
   const petSettingsForm = byId("pets-settings-form");
+  bindSettingsNavigation(petSettingsDialog);
   byId("pets-settings-open").addEventListener("click", openPetSettings);
   byId("release-exempt-boxes").addEventListener("change", () => {
     petSettingsForm.dataset.exemptBoxes = "edited";
@@ -3590,9 +3863,17 @@ function bindEvents() {
   const iconError = byId("icon-error");
   const saveIcon = byId("save-icon");
   const updateDialog = byId("update-dialog");
-  byId("open-settings").addEventListener("click", openAppSettings);
-  byId("app-settings-done").addEventListener("click", () => byId("app-settings-dialog").close());
+  const settingsTrigger = byId("open-settings");
+  settingsTrigger.addEventListener("click", event => {
+    settingsTrigger.toggleAttribute("data-pointer-focus", event.detail > 0);
+    openAppSettings();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Tab") settingsTrigger.removeAttribute("data-pointer-focus");
+  });
   const appSettingsForm = byId("app-settings-form");
+  bindSettingsNavigation(byId("app-settings-dialog"));
+  appSettingsForm.addEventListener("submit", event => event.preventDefault());
   appSettingsForm.addEventListener("change", event => {
     const { name, value } = event.target;
     if (name === "theme") {
@@ -3601,7 +3882,7 @@ function bindEvents() {
       } catch {
         // 保存失败时仅本次会话生效。
       }
-      applyTheme(value);
+      revealTheme(value, event.target);
     } else if (name === "artStyle") {
       setPetArtStyle(value);
     }
@@ -3682,10 +3963,12 @@ function bindEvents() {
   for (const name of ["grid", "table"]) {
     byId(`${name}-view`).addEventListener("click", () => {
       if (view === name) return;
+      const travel = name === "table" ? 1 : -1;
       view = name;
       byId("grid-view").setAttribute("aria-pressed", view === "grid");
       byId("table-view").setAttribute("aria-pressed", view === "table");
-      renderResults(true);
+      syncTabIndicator(byId("grid-view").closest(".views"));
+      renderResults(false, travel);
     });
   }
   byId("reset").addEventListener("click", () => {
@@ -3718,9 +4001,10 @@ function bindEvents() {
     renderOptions();
   });
   byId("configure").addEventListener("click", () => {
-    byId("config-dialog").querySelector(".dialog-hint").textContent = "勾选要显示的项目，使用箭头调整顺序。";
+    byId("layout-error").hidden = true;
     layoutDraft = layout.map(item => ({ ...item }));
     renderLayout();
+    byId("layout-items").parentElement.scrollTop = 0;
     openDialog(byId("config-dialog"));
   });
   byId("reset-layout").addEventListener("click", () => {
@@ -3732,7 +4016,9 @@ function bindEvents() {
       localStorage.setItem(layoutKey, JSON.stringify(layoutDraft));
     } catch {
       event.preventDefault();
-      byId("config-dialog").querySelector(".dialog-hint").textContent = "无法写入本地配置，请检查应用的存储权限。";
+      const error = byId("layout-error");
+      error.textContent = "无法写入本地配置，请检查应用的存储权限。";
+      error.hidden = false;
       return;
     }
     layout = layoutDraft;
@@ -3903,10 +4189,21 @@ function openAppSettings() {
   const info = window.kiboVersion;
   byId("settings-version").textContent = info?.display ? `KiboBox ${info.display}` : "KiboBox";
   updateSettingsUpdateHint();
-  openDialog(byId("app-settings-dialog"));
+  const dialog = byId("app-settings-dialog");
+  dialog.dispatchEvent(new Event("settings-open"));
+  openDialog(dialog);
 }
 
 async function start() {
+  const root = document.documentElement;
+  const syncTitlebarGutter = () => {
+    const gutter = Math.max(0, innerWidth - root.getBoundingClientRect().width);
+    root.style.setProperty("--window-scrollbar-gutter", `${gutter}px`);
+  };
+  syncTitlebarGutter();
+  window.addEventListener("resize", syncTitlebarGutter);
+  // 滚动条会随内容出现/消失，那种变化不触发 resize，得靠 ResizeObserver。
+  if (typeof ResizeObserver === "function") new ResizeObserver(syncTitlebarGutter).observe(root);
   applyTheme();
   watchSystemTheme();
   applyBuildVersion();
@@ -3917,6 +4214,11 @@ async function start() {
     style.setProperty("--snappy-duration", `${motion.snappyDuration}ms`);
     style.setProperty("--gallery-ease", motion.gallery);
     style.setProperty("--gallery-duration", `${motion.galleryDuration}ms`);
+  }
+  if (window.kiboSettingsMotion) {
+    const motion = window.kiboSettingsMotion;
+    document.documentElement.style.setProperty("--settings-segment-ease", motion.segment);
+    document.documentElement.style.setProperty("--settings-segment-duration", `${motion.segmentDuration}ms`);
   }
   await restoreIcon();
   const [catalog, recommendations, points, landmarks, flis, evolutions, guides, outputRates] = await Promise.all(
@@ -3983,6 +4285,16 @@ async function start() {
 
 start().catch(error => {
   console.error(error);
+  const detail = String(error?.message ?? error);
+  // 首屏是「我的奇波」，而进入 catch 时 bindEvents() 还没执行、标签点不动，
+  // 所以错误必须写在当前可见的页面上；只写进隐藏的图鉴结果区等于没有提示。
   byId("result-count").textContent = "";
-  byId("results").replaceChildren(el("p", { cls: "empty", text: "无法读取本地奇波图鉴，请重新构建应用。" }));
+  byId("results").replaceChildren(el("p", { cls: "empty", text: `无法读取本地奇波图鉴：${detail}` }));
+  byId("pets-count").textContent = "载入失败";
+  byId("pets-source").textContent = "内置图鉴数据读取失败。";
+  byId("pets-cards").replaceChildren(petNotice(
+    "无法读取内置图鉴数据",
+    `${detail}。请重新运行 build.ps1 构建，或重新下载安装包。`,
+  ));
+  byId("pets-filter-open").disabled = true;
 });

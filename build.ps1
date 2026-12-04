@@ -1,5 +1,8 @@
 ﻿$ErrorActionPreference = 'Stop'
 $projectPath = $PSScriptRoot
+$buildPath = Join-Path $projectPath 'build'
+$stageName = '.mygo-' + [guid]::NewGuid().ToString('N')
+$stagePath = Join-Path $buildPath $stageName
 Push-Location -LiteralPath $projectPath
 try {
     # 版本号 + 构建日期写进 web/version.json，供 main.go 注入窗口标题与前端显示。
@@ -19,15 +22,16 @@ try {
 
     $arch = go env GOARCH
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $outputPath = Join-Path $projectPath 'build/KiboBox.exe'
-    $compiledPath = Join-Path $projectPath "build/mygo/windows-$arch/KiboBox.exe"
+    $outputPath = Join-Path $buildPath 'KiboBox.exe'
+    $legacyPath = Join-Path $buildPath "mygo/windows-$arch/KiboBox.exe"
+    $compiledPath = Join-Path $stagePath "windows-$arch/KiboBox.exe"
     Get-Process -Name KiboBox -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -in @($outputPath, $compiledPath) } |
+        Where-Object { $_.Path -in @($outputPath, $legacyPath) } |
         ForEach-Object {
             Stop-Process -InputObject $_ -Force
             $_.WaitForExit()
         }
-    go tool mygo build -platform "windows/$arch" -skip-installer
+    go tool mygo build -platform "windows/$arch" -skip-installer -o "build/$stageName"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Copy-Item -LiteralPath $compiledPath -Destination $outputPath -Force
 
@@ -52,10 +56,19 @@ try {
         sha256    = $sha
         notes     = $notes
     } | ConvertTo-Json -Depth 3
-    $manifestPath = Join-Path $projectPath 'build/latest.json'
+    $manifestPath = Join-Path $buildPath 'latest.json'
     [System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "Manifest: build/latest.json  $($exeInfo.Length) bytes  $($sha.Substring(0,12))..."
 }
 finally {
     Pop-Location
+    if (Test-Path -LiteralPath $stagePath -PathType Container) {
+        $resolvedStage = Get-Item -LiteralPath $stagePath -Force
+        $resolvedBuild = (Resolve-Path -LiteralPath $buildPath).ProviderPath
+        if ($resolvedStage.Parent.FullName -eq $resolvedBuild -and
+            $resolvedStage.Name -eq $stageName -and
+            -not ($resolvedStage.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $resolvedStage.FullName -Recurse -Force
+        }
+    }
 }

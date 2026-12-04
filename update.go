@@ -954,8 +954,7 @@ func (UpdateService) Check(force bool) UpdateStatus {
 
 	rel, err := fetchRelease()
 	if err != nil {
-		// 失败也记一次时间，免得每次重启都去撞同一个限额。
-		markChecked(time.Now())
+		// 失败也记一次时间（内存和落盘都要记），免得这次会话里反复去撞同一个限额。
 		if pending, _, perr := readPendingUpdate(); perr == nil {
 			return finishCheck(UpdateStatus{
 				State:           "ready",
@@ -967,14 +966,14 @@ func (UpdateService) Check(force bool) UpdateStatus {
 				DownloadURL:     pending.DownloadURL,
 				Downloaded:      pending.Size,
 				Total:           pending.Size,
-			}, false)
+			}, true)
 		}
 		return finishCheck(UpdateStatus{
 			State:          "error",
 			CurrentDisplay: currentBuild.Display,
 			ReleaseURL:     releasePageURL(),
 			Error:          err.Error(),
-		}, false)
+		}, true)
 	}
 
 	exePath, _ := os.Executable()
