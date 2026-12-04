@@ -31,7 +31,6 @@ const (
 	updateAssetName = "KiboBox.exe"
 	updateFlag      = "--updated"
 	waitPIDFlag     = "--wait-pid"
-	updateCacheTTL  = 5 * time.Minute
 	autoCheckTTL    = 2 * time.Hour
 	updateLogLimit  = 64 * 1024
 )
@@ -944,12 +943,6 @@ func (UpdateService) Check(force bool) UpdateStatus {
 	}
 	// 自动检查两小时内不重复请求，避免把 GitHub 的匿名配额打光；手动点仍强制检查。
 	if !force && !updater.lastChecked.IsZero() && time.Since(updater.lastChecked) < autoCheckTTL {
-		s := updater.status
-		updater.mu.Unlock()
-		return s
-	}
-	if !force && !updater.lastChecked.IsZero() && time.Since(updater.lastChecked) < updateCacheTTL &&
-		(updater.status.State == "up_to_date" || updater.status.State == "ready") {
 		s := updater.status
 		updater.mu.Unlock()
 		return s
