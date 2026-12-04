@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KiboBox</title>
   <link rel="stylesheet" href="./style.css">
+  <script>
+    // 在首屏绘制前定好主题，避免深色模式下闪一下白底。
+    try {
+      var pref = localStorage.getItem("kibobox.theme");
+      var dark = pref === "dark" || (pref !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    } catch (error) {
+      document.documentElement.dataset.theme = "light";
+    }
+  </script>
   <script src="./release.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
@@ -17,9 +27,7 @@
       <button type="button" data-view="counter" aria-pressed="false">属性克制</button>
     </nav>
     <div class="header-actions">
-      <button type="button" class="quiet update-trigger" id="check-update"><span class="update-dot" aria-hidden="true" hidden></span><span id="check-update-label">检查更新</span></button>
-      <button type="button" class="quiet" id="configure-icon">程序图标</button>
-      <a class="source" href="https://promilia.wiki/pet" target="_blank" rel="noreferrer">资料来源 <span aria-hidden="true">↗</span></a>
+      <button type="button" class="quiet settings-trigger" id="open-settings" aria-haspopup="dialog">设置<span class="update-dot" id="settings-update-dot" aria-hidden="true" hidden></span></button>
     </div>
   </header>
   <main class="shell">
@@ -188,15 +196,6 @@
           </div>
         </fieldset>
         <fieldset class="pets-settings-group">
-          <legend>奇波图标</legend>
-          <div class="pets-settings-detail-mode" role="radiogroup" aria-label="奇波图标风格">
-            <span class="pets-settings-primary">图标风格：</span>
-            <label><input type="radio" name="artStyle" value="hd">高清风</label>
-            <label><input type="radio" name="artStyle" value="pixel">像素风</label>
-          </div>
-          <p class="dialog-hint">像素风使用游戏原生的 8-bit 图标，按个体的异色配色自动取图；选中奇波后，它的图标会循环播放 8 帧动画。</p>
-        </fieldset>
-        <fieldset class="pets-settings-group">
           <legend>详情卡片</legend>
           <div class="pets-settings-detail-mode" role="radiogroup" aria-label="奇波详情卡片默认状态">
             <span class="pets-settings-primary">奇波详情卡片：</span>
@@ -316,21 +315,58 @@
         <button type="submit" class="primary">保存布局</button></footer>
     </form>
   </dialog>
-  <dialog id="icon-dialog" class="compact-dialog" aria-labelledby="icon-title">
-    <form id="icon-form" method="dialog">
-      <header class="dialog-heading"><h2 id="icon-title">程序图标</h2><button type="button" class="close" aria-label="关闭">×</button></header>
-      <fieldset class="icon-options">
-        <legend class="sr-only">图标样式</legend>
-        <label class="icon-option"><input type="radio" name="variant" value="brand" checked><img src="./icons/brand.png" alt=""><span>KiboBox</span></label>
-        <label class="icon-option"><input type="radio" name="variant" value="500609"><img src="./data/art/500609.png" alt=""><span>青华幼狐</span></label>
-        <label class="icon-option"><input type="radio" name="variant" value="500610"><img src="./data/art/500610.png" alt=""><span>绮华灵狐</span></label>
-        <label class="icon-option"><input type="radio" name="variant" value="500611"><img src="./data/art/500611.png" alt=""><span>梦华九尾</span></label>
-      </fieldset>
-      <p id="icon-error" class="icon-error" role="alert" hidden></p>
-      <footer class="dialog-actions">
-        <a class="source" href="https://promilia.wiki/pet/500609" target="_blank" rel="noreferrer">卡面来源 ↗</a>
-        <button type="submit" class="primary" id="save-icon">应用图标</button>
-      </footer>
+  <dialog id="app-settings-dialog" class="compact-dialog" aria-labelledby="app-settings-title">
+    <form id="app-settings-form" method="dialog">
+      <header class="dialog-heading"><h2 id="app-settings-title">设置</h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <div class="dialog-scroll pets-filter-fields">
+        <fieldset class="pets-settings-group">
+          <legend>外观</legend>
+          <div class="pets-settings-detail-mode" role="radiogroup" aria-label="主题">
+            <span class="pets-settings-primary">主题：</span>
+            <label><input type="radio" name="theme" value="auto">跟随系统</label>
+            <label><input type="radio" name="theme" value="light">浅色</label>
+            <label><input type="radio" name="theme" value="dark">深色</label>
+          </div>
+          <div class="pets-settings-detail-mode" role="radiogroup" aria-label="奇波图标风格">
+            <span class="pets-settings-primary">图标风格：</span>
+            <label><input type="radio" name="artStyle" value="hd">高清风</label>
+            <label><input type="radio" name="artStyle" value="pixel">像素风</label>
+          </div>
+          <p class="dialog-hint">图标风格同时作用于奇波卡片、详情大图与图鉴。像素风使用游戏原生的 8-bit 图标，按个体的异色配色自动取图。</p>
+        </fieldset>
+        <fieldset class="pets-settings-group">
+          <legend>程序图标</legend>
+          <div class="icon-options" role="radiogroup" aria-label="图标样式">
+            <label class="icon-option"><input type="radio" name="variant" value="brand" checked><img src="./icons/brand.png" alt=""><span>KiboBox</span></label>
+            <label class="icon-option"><input type="radio" name="variant" value="500609"><img src="./data/art/500609.png" alt=""><span>青华幼狐</span></label>
+            <label class="icon-option"><input type="radio" name="variant" value="500610"><img src="./data/art/500610.png" alt=""><span>绮华灵狐</span></label>
+            <label class="icon-option"><input type="radio" name="variant" value="500611"><img src="./data/art/500611.png" alt=""><span>梦华九尾</span></label>
+          </div>
+          <p id="icon-error" class="icon-error" role="alert" hidden></p>
+          <div class="settings-inline-actions">
+            <a class="source" href="https://promilia.wiki/pet/500609" target="_blank" rel="noreferrer">卡面来源 ↗</a>
+            <button type="button" class="outline" id="save-icon">应用图标</button>
+          </div>
+        </fieldset>
+        <fieldset class="pets-settings-group">
+          <legend>版本与更新</legend>
+          <p class="settings-version" id="settings-version"></p>
+          <div class="settings-inline-actions">
+            <button type="button" class="outline" id="check-update">检查更新</button>
+            <a class="source" id="settings-release-link" href="https://github.com/kato-megumi-0923/KiboBox/releases/latest" target="_blank" rel="noreferrer">发布页 ↗</a>
+          </div>
+          <p class="dialog-hint" id="settings-update-hint" hidden></p>
+        </fieldset>
+        <fieldset class="pets-settings-group">
+          <legend>资料来源</legend>
+          <ul class="settings-links">
+            <li><a class="source" href="https://promilia.wiki/pet" target="_blank" rel="noreferrer">星原档案室 · 奇波图鉴与插画 ↗</a></li>
+            <li><a class="source" href="https://wiki.biligame.com/ap/" target="_blank" rel="noreferrer">BWiki 蓝色星原 · 进化路线与捕捉点位 ↗</a></li>
+            <li><a class="source" href="https://github.com/egoist/mygo" target="_blank" rel="noreferrer">MyGo · Windows 桌面框架 ↗</a></li>
+          </ul>
+        </fieldset>
+      </div>
+      <footer class="dialog-actions"><button type="button" class="quiet" id="app-settings-done">关闭</button></footer>
     </form>
   </dialog>
   <dialog id="map-preview-dialog" class="map-preview-dialog" aria-labelledby="map-preview-title">

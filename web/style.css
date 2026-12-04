@@ -3,6 +3,8 @@
   color: var(--ink);
   background: var(--canvas);
   color-scheme: light dark;
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
   font-synthesis: none;
   --canvas: light-dark(#f4f4f6, #141416);
   --paper: light-dark(#ffffff, #1c1c1f);
@@ -41,8 +43,6 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .brand-mark { width: 32px; height: 32px; padding: 2px; object-fit: contain; border-radius: 9px; background: var(--surface); }
 .header-actions { display: flex; align-items: center; gap: 12px; }
 .header-actions .quiet { font-size: 13px; }
-.update-trigger { display: inline-flex; align-items: center; gap: 6px; }
-.update-trigger:is([data-state="ready"], [data-state="applied"]) { color: var(--accent); font-weight: 600; }
 .update-dot { width: 7px; height: 7px; border-radius: 50%; background: #3f8a63; flex: none; }
 .update-body { display: grid; gap: 8px; }
 .update-status { margin: 0; font-size: 14px; font-weight: 600; }
@@ -205,7 +205,7 @@ h1, h2, h3, p { margin-top: 0; }
 .capture-more { display: block; margin: 10px auto 0; padding: 5px 12px; font-size: 12px; }
 .capture-map-link { color: var(--ink); background: transparent; border: 0; text-decoration: underline; }
 .artwork {
-  --tint: #e3ebe0; --tone: #4e6b55; min-height: 160px; position: relative; isolation: isolate; overflow: hidden;
+  --tint: light-dark(#e3ebe0, #2e2e36); --tone: light-dark(#4e6b55, #dedee8); min-height: 160px; position: relative; isolation: isolate; overflow: hidden;
   display: flex; align-items: center; justify-content: center; margin: 7px 7px 0; border-radius: 10px;
   background: radial-gradient(ellipse at 50% 46%, #fff9 6%, transparent 65%), var(--tint);
 }
@@ -224,15 +224,15 @@ h1, h2, h3, p { margin-top: 0; }
   background: color-mix(in srgb, var(--tint) 52%, white); font-size: 11px; font-weight: 700;
   display: inline-grid; place-items: center; border-radius: 6px; width: 23px; height: 23px;
 }
-[data-element="木"] { --tint: #e1ebd5; --tone: #436345; }
-[data-element="火"] { --tint: #f2e1d4; --tone: #904d3d; }
-[data-element="水"] { --tint: #dfeaf1; --tone: #345d79; }
-[data-element="风"] { --tint: #dcebe5; --tone: #366b61; }
-[data-element="冰"] { --tint: #deedf0; --tone: #356b82; }
-[data-element="雷"] { --tint: #eae1f3; --tone: #635189; }
-[data-element="地"] { --tint: #eee5d1; --tone: #795c38; }
-[data-element="光"] { --tint: #f2ead1; --tone: #7c642c; }
-[data-element="暗"] { --tint: #e6e3ee; --tone: #594c74; }
+[data-element="木"] { --tint: light-dark(#e1ebd5, #263b34); --tone: light-dark(#436345, #a3d8bd); }
+[data-element="火"] { --tint: light-dark(#f2e1d4, #432d2c); --tone: light-dark(#904d3d, #ffb4a7); }
+[data-element="水"] { --tint: light-dark(#dfeaf1, #253745); --tone: light-dark(#345d79, #a7d8f1); }
+[data-element="风"] { --tint: light-dark(#dcebe5, #263b34); --tone: light-dark(#366b61, #a3d8bd); }
+[data-element="冰"] { --tint: light-dark(#deedf0, #253745); --tone: light-dark(#356b82, #a7d8f1); }
+[data-element="雷"] { --tint: light-dark(#eae1f3, #382d48); --tone: light-dark(#635189, #d4bcf6); }
+[data-element="地"] { --tint: light-dark(#eee5d1, #413728); --tone: light-dark(#795c38, #ead29e); }
+[data-element="光"] { --tint: light-dark(#f2ead1, #413728); --tone: light-dark(#7c642c, #ead29e); }
+[data-element="暗"] { --tint: light-dark(#e6e3ee, #382d48); --tone: light-dark(#594c74, #d4bcf6); }
 .card-body { display: block; padding: 12px 13px 13px; }
 .card-name { display: flex; align-items: baseline; gap: 7px; justify-content: space-between; min-height: 23px; }
 .card-name strong { font-size: 16px; overflow-wrap: anywhere; }
@@ -604,6 +604,11 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .pets-settings-source { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pets-settings-source .pets-path { flex: 1; min-width: 0; padding: 6px 8px; overflow-wrap: anywhere; }
 .pets-settings-group .dialog-hint { font-size: 12px; margin: 10px 0 6px; }
+.settings-trigger { display: inline-flex; align-items: center; gap: 6px; }
+.settings-inline-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.settings-version { margin: 0; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.settings-links { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.settings-links a { font-size: 13px; }
 .pets-settings-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 .pets-settings-list .option-row { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink); }
 .pets-settings-list .option-row:last-child,
@@ -794,17 +799,9 @@ button.evo-node:hover { border-color: var(--muted); background: var(--hover); tr
 .evo-chain-compact .evo-cond-lv { padding: 1px 6px; font-size: 10px; }
 .evo-chain-compact .evo-cond-mat { max-width: none; white-space: normal; font-size: 10.5px; }
 
-/* Element hues stay tied to their artwork, with readable ink in either theme. */
-@media (prefers-color-scheme: dark) {
-  [data-element] { --tint: #2e2e36; --tone: #dedee8; }
-  [data-element="木"], [data-element="风"] { --tint: #263b34; --tone: #a3d8bd; }
-  [data-element="火"] { --tint: #432d2c; --tone: #ffb4a7; }
-  [data-element="水"], [data-element="冰"] { --tint: #253745; --tone: #a7d8f1; }
-  [data-element="雷"], [data-element="暗"] { --tint: #382d48; --tone: #d4bcf6; }
-  [data-element="光"], [data-element="地"] { --tint: #413728; --tone: #ead29e; }
-  .element, .element-pill { background: color-mix(in srgb, var(--tint, var(--surface)) 75%, var(--surface)); }
-  .artwork { background-color: var(--surface); }
-}
+/* 元素配色已用 light-dark() 表达，深色下徽标底色更贴暗面。 */
+:root[data-theme="dark"] .element,
+:root[data-theme="dark"] .element-pill { background: color-mix(in srgb, var(--tint, var(--surface)) 75%, var(--surface)); }
 .result-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .catalog-scope button { display: inline-flex; align-items: baseline; gap: 5px; }
 .scope-count { color: var(--muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }

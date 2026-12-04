@@ -15,6 +15,7 @@ const tierOrder = { T0: 0, T1: 1 };
 const defaultLayout = () => facets.map(name => ({ name, visible: true }));
 const layoutKey = "kibobox.filter-layout";
 const iconKey = "kibobox.icon";
+const themeKey = "kibobox.theme";
 const iconVariants = new Set(["brand", "500609", "500610", "500611"]);
 const compareNumber = new Intl.Collator("zh-CN", { numeric: true });
 const compareText = new Intl.Collator("zh-CN");
@@ -177,6 +178,58 @@ async function restoreIcon() {
   } catch (error) {
     console.warn("无法恢复程序图标", error);
   }
+}
+
+// 主题：auto 跟随系统，light / dark 强制。色板用 light-dark() 写的，
+// 所以只要切换 :root 的 data-theme（进而影响 color-scheme）就够。
+function themePref() {
+  try {
+    const saved = localStorage.getItem(themeKey);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // 读不到就跟随系统。
+  }
+  return "auto";
+}
+
+function resolveTheme(pref) {
+  if (pref === "light" || pref === "dark") return pref;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyTheme(pref = themePref()) {
+  document.documentElement.dataset.theme = resolveTheme(pref);
+}
+
+function watchSystemTheme() {
+  const query = matchMedia("(prefers-color-scheme: dark)");
+  const onChange = () => {
+    if (themePref() === "auto") applyTheme("auto");
+  };
+  if (query.addEventListener) query.addEventListener("change", onChange);
+  else if (query.addListener) query.addListener(onChange);
+}
+
+// 图标风格是全局的：卡片、详情大图、图鉴都要跟着重画。
+function setPetArtStyle(next) {
+  const style = next === "hd" ? "hd" : "pixel";
+  if (style === petArtStyle) return false;
+  petArtStyle = style;
+  stopAllPetIcons();
+  try {
+    localStorage.setItem(petArtStyleKey, style);
+  } catch {
+    // 保存失败时仅本次会话生效。
+  }
+  if (page === "pets") renderPets();
+  if (rows.length && page === "catalog") renderResults();
+  if (page === "catalog" && catalogSubview === "guides") {
+    guidesDirty = false;
+    renderHomesteadGuides();
+  } else {
+    guidesDirty = true;
+  }
+  return true;
 }
 
 function setOptions(select, values) {
@@ -2828,8 +2881,6 @@ function openPetSettings() {
   const form = byId("pets-settings-form");
   byId("pets-settings-path").textContent = petPath || "未选择数据文件";
   form.elements.namedItem("detailDefault").value = petDetailDefaultCollapsed ? "collapsed" : "expanded";
-  const artInput = form.elements.namedItem("artStyle");
-  if (artInput) artInput.value = petArtStyle;
   const host = byId("pets-settings-sections");
   host.replaceChildren(...petDetailSectionDefs.map(([key, label]) => {
     const checkbox = el("input", { type: "checkbox", name: key });
@@ -3457,8 +3508,6 @@ function bindEvents() {
   });
   byId("pets-settings-reset").addEventListener("click", () => {
     petSettingsForm.elements.namedItem("detailDefault").value = "collapsed";
-    const artInput = petSettingsForm.elements.namedItem("artStyle");
-    if (artInput) artInput.value = "pixel";
     const defaults = defaultPetDetailSections();
     for (const [key] of petDetailSectionDefs) {
       const input = petSettingsForm.elements.namedItem(key);
@@ -3476,15 +3525,6 @@ function bindEvents() {
       next[key] = Boolean(petSettingsForm.elements.namedItem(key)?.checked);
     }
     petDetailSections = next;
-    const nextArtStyle = petSettingsForm.elements.namedItem("artStyle")?.value === "hd" ? "hd" : "pixel";
-    const artStyleChanged = nextArtStyle !== petArtStyle;
-    petArtStyle = nextArtStyle;
-    if (artStyleChanged) stopAllPetIcons();
-    try {
-      localStorage.setItem(petArtStyleKey, petArtStyle);
-    } catch {
-      // 保存失败时仅本次会话生效。
-    }
     if (typeof loadReleaseConfig === "function") {
       const releaseConfig = loadReleaseConfig();
       for (const name of ["minGradeRank", "laborTopN", "matchedTalentLaborTopN"]) {
@@ -3528,15 +3568,6 @@ function bindEvents() {
     } else {
       updatePetDetailVisibility(false);
     }
-    if (artStyleChanged) {
-      if (rows.length) renderResults();
-      if (page === "catalog" && catalogSubview === "guides") {
-        guidesDirty = false;
-        renderHomesteadGuides();
-      } else {
-        guidesDirty = true;
-      }
-    }
     if (wasCollapsed !== petDetailCollapsed && petRows.length > 0) {
       if (petDetailCollapsed) {
         enterView(byId("pets-cards"), { opacity: .8, duration: motionSwap });
@@ -3556,11 +3587,25 @@ function bindEvents() {
     previewReturnFocus?.focus();
     previewReturnFocus = null;
   });
-  const iconDialog = byId("icon-dialog");
-  const iconForm = byId("icon-form");
   const iconError = byId("icon-error");
   const saveIcon = byId("save-icon");
   const updateDialog = byId("update-dialog");
+  byId("open-settings").addEventListener("click", openAppSettings);
+  byId("app-settings-done").addEventListener("click", () => byId("app-settings-dialog").close());
+  const appSettingsForm = byId("app-settings-form");
+  appSettingsForm.addEventListener("change", event => {
+    const { name, value } = event.target;
+    if (name === "theme") {
+      try {
+        localStorage.setItem(themeKey, value);
+      } catch {
+        // 保存失败时仅本次会话生效。
+      }
+      applyTheme(value);
+    } else if (name === "artStyle") {
+      setPetArtStyle(value);
+    }
+  });
   byId("check-update").addEventListener("click", () => {
     openDialog(updateDialog);
     if (lastUpdateStatus?.state === "downloading" || lastUpdateStatus?.state === "checking") {
@@ -3591,15 +3636,9 @@ function bindEvents() {
       btn.disabled = false;
     }
   });
-  byId("configure-icon").addEventListener("click", () => {
-    iconForm.elements.namedItem("variant").value = currentIcon;
-    iconError.hidden = true;
-    openDialog(iconDialog);
-  });
-  iconForm.addEventListener("submit", async event => {
-    event.preventDefault();
+  saveIcon.addEventListener("click", async () => {
     if (saveIcon.disabled) return;
-    const variant = iconForm.elements.namedItem("variant").value;
+    const variant = appSettingsForm.elements.namedItem("variant").value;
     saveIcon.disabled = true;
     iconError.hidden = true;
     let applied = false;
@@ -3607,7 +3646,7 @@ function bindEvents() {
       await applyIcon(variant);
       applied = true;
       localStorage.setItem(iconKey, variant);
-      iconDialog.close();
+      byId("app-settings-dialog").close();
     } catch (error) {
       console.error(error);
       iconError.textContent = applied ? "图标已应用，但本地保存失败。" : "无法应用所选图标，请重试。";
@@ -3729,14 +3768,10 @@ function formatBytesMB(bytes) {
 function renderUpdateStatus(status) {
   if (!status) return;
   lastUpdateStatus = status;
-  const trigger = byId("check-update");
-  const dot = trigger.querySelector(".update-dot");
-  const label = byId("check-update-label");
-  trigger.dataset.state = status.state || "idle";
-  dot.hidden = status.state !== "ready" && status.state !== "applied";
-  label.textContent = status.state === "applied" ? "重启生效"
-    : status.state === "ready" ? "有新版本"
-    : status.state === "downloading" ? "下载更新中" : "检查更新";
+  // 页眉只剩一个「设置」，用一个小圆点提示有新版本。
+  const dot = byId("settings-update-dot");
+  if (dot) dot.hidden = status.state !== "ready" && status.state !== "applied";
+  updateSettingsUpdateHint();
 
   const statusText = byId("update-status");
   const meta = byId("update-meta");
@@ -3844,7 +3879,34 @@ async function runUpdateCheck(force = false) {
   }
 }
 
+function updateSettingsUpdateHint() {
+  const hint = byId("settings-update-hint");
+  if (!hint) return;
+  const state = lastUpdateStatus?.state;
+  const text = state === "downloading" ? "正在后台下载新版本…"
+    : state === "ready" ? "新版本已下载完成，下次启动将自动更新。"
+    : state === "applied" ? "新版本已就位，请关闭并重新打开程序。"
+    : "";
+  hint.textContent = text;
+  hint.hidden = !text;
+}
+
+function openAppSettings() {
+  const form = byId("app-settings-form");
+  const pref = themePref();
+  for (const input of form.querySelectorAll('input[name="theme"]')) input.checked = input.value === pref;
+  for (const input of form.querySelectorAll('input[name="artStyle"]')) input.checked = input.value === petArtStyle;
+  form.elements.namedItem("variant").value = currentIcon;
+  byId("icon-error").hidden = true;
+  const info = window.kiboVersion;
+  byId("settings-version").textContent = info?.display ? `KiboBox ${info.display}` : "KiboBox";
+  updateSettingsUpdateHint();
+  openDialog(byId("app-settings-dialog"));
+}
+
 async function start() {
+  applyTheme();
+  watchSystemTheme();
   applyBuildVersion();
   if (window.kiboMotion) {
     const motion = window.kiboMotion;
