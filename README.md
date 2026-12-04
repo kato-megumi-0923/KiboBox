@@ -80,6 +80,8 @@
 `build.ps1` 会先读取 `mygo.json` 的 `version` 和当天日期生成 `web/version.json`，再编译。窗口标题与页眉的版本号由此得来，无需手改；发版时只需更新 `mygo.json` 里的 `version`，构建会自动带上日期（如 `0.3.3 · 20261204`）。
 
 > 发版注意：`mygo.json` 的 `version`、`main.go` 里 `loadBuildInfo` 的 fallback 版本、GitHub Release 的 tag 三者要一起改成同一个版本（如 `v0.3.4`）。tag 若沿用旧版本号，客户端的自动更新会把远端判成旧版而拒绝更新。
+>
+> 上传附件时 **exe 和 `build/latest.json` 两个都要传**。`latest.json` 由 `build.ps1` 在编译后自动生成（含版本、大小、SHA-256 和更新说明），客户端优先读它——走 `releases/latest/download/` 的 CDN 直链，不占用 `api.github.com` 每小时 60 次的配额；缺了它才会退回 API，容易撞限额。
 
 构建产物生成在 `build/KiboBox.exe`（也可直接运行根目录的 `Launch-KiboBox.cmd`）。
 
