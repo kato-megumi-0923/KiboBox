@@ -2,7 +2,7 @@
 
 《蓝色星原：旅谣》Windows 离线桌面工具箱，集**我的奇波管理**、**离线奇波图鉴**、**属性克制速查**与**放生助手**于一体。
 
-> 独立运行，仅读取你主动选择的本地奇波 JSON 文件；**不连接游戏进程，也不读取或修改游戏内存**。游戏关闭时依然可以离线浏览图鉴与已导入的奇波记录。
+> 独立运行，仅读取你主动选择的本地奇波 JSON 文件；**不连接游戏进程，也不读取或修改游戏内存**。游戏关闭时依然可以离线浏览图鉴与已导入的奇波记录。除了「检查更新」会访问 GitHub，其余功能完全离线。
 
 ## 快速开始
 
@@ -64,8 +64,9 @@
 ## 数据与隐私
 
 - **只读**：软件只读取你选择的 `pets.json`，不会写入游戏目录。
+- **联网范围**：只有「检查更新」会访问 GitHub（读取 Release 附件 `latest.json`、需要时下载新版本），不上传任何仓库数据，也没有统计埋点。
 - **文件丢失不清空**：数据文件被移动或删除时，当前已载入的仓库内容会保留并给出提示；重启后也能从本地缓存恢复上次快照，重新选择文件后才覆盖。
-- **配置位置**：设置、路径与缓存保存在 `%LOCALAPPDATA%\KiboBox`，删除该目录即可重置全部设置。
+- **配置位置**：设置、路径与缓存保存在 `%LOCALAPPDATA%\KiboBox`。其中 `pets-cache.json` 是上次成功载入的仓库快照，`update\` 存放已下载的更新包、上次检查时间和错误日志；删除整个目录会重置全部设置，更新包也会重新下载。
 
 ---
 
@@ -77,15 +78,15 @@
 ./build.ps1
 ```
 
-`build.ps1` 会先读取 `mygo.json` 的 `version` 和当天日期生成 `web/version.json`，再编译。窗口标题与页眉的版本号由此得来，无需手改；发版时只需更新 `mygo.json` 里的 `version`，构建会自动带上日期（如 `0.3.3 · 20261204`）。
+`build.ps1` 会先读取 `mygo.json` 的 `version` 和当天日期生成 `web/version.json`，再编译，最后算出产物的 SHA-256 生成 `build/latest.json`（更新清单）。窗口标题与页眉的版本号由此得来，无需手改；发版时只需更新 `mygo.json` 里的 `version`，构建会自动带上日期（如 `0.3.3 · 20261204`）。
 
 > 发版注意：`mygo.json` 的 `version`、`main.go` 里 `loadBuildInfo` 的 fallback 版本、GitHub Release 的 tag 三者要一起改成同一个版本（如 `v0.3.4`）。tag 若沿用旧版本号，客户端的自动更新会把远端判成旧版而拒绝更新。
 >
-> 上传附件时 **exe 和 `build/latest.json` 两个都要传**。`latest.json` 由 `build.ps1` 在编译后自动生成（含版本、大小、SHA-256 和更新说明），客户端优先读它——走 `releases/latest/download/` 的 CDN 直链，不占用 `api.github.com` 每小时 60 次的配额；缺了它才会退回 API，容易撞限额。
+> 上传附件时 **exe 和 `build/latest.json` 两个都要传**，且 exe 保持 `KiboBox.exe` 这个名字——清单里写死了这个附件名，客户端按它拼下载直链，改名会 404。`latest.json` 让客户端绕开 `api.github.com` 每小时 60 次的限额；缺了它才会退回 API，容易撞限流。
 >
 > 完整步骤见 [`RELEASING.md`](./RELEASING.md)。
 
-构建产物生成在 `build/KiboBox.exe`（也可直接运行根目录的 `Launch-KiboBox.cmd`）。
+构建产物是 `build/KiboBox.exe` 和 `build/latest.json`（也可直接运行根目录的 `Launch-KiboBox.cmd`）。
 
 如需更新本地离线数据，可运行对应 Python 脚本后重新构建：
 - `update_catalog.py`：更新奇波图鉴数据
