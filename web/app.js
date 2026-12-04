@@ -47,11 +47,14 @@ function openDialog(dialog) {
 }
 const selected = new Map();
 let rows = [];
+let starCounts = new Map();
+let petsTab = "warehouse";
 let catalogStatus = new Map();
 let catalogScope = "all";
 let catalogScopeAvailable = false;
 let catalogStatusReady = false;
 let catalogDirty = false;
+let guidesDirty = false;
 let capturePoints = {};
 let mapLandmarks = {};
 const flisMapId = "tc-101000";
@@ -266,11 +269,14 @@ function applyPetCatalog(data) {
   // 现行格式的空数组无法区分「没有进度」和「没读到」，按不可用处理。
   catalogScopeAvailable = Boolean(records?.length);
   catalogStatus = new Map();
+  starCounts = new Map();
   catalogStatusReady = true;
   if (catalogScopeAvailable) {
     for (const record of records) {
       const id = String(record?.pet_id ?? "").trim();
       if (!id) continue;
+      const count = Number(record?.obtain_count) || 0;
+      if (count > (starCounts.get(id) ?? 0)) starCounts.set(id, count);
       const status = Number(record?.status);
       const value = status === 3 ? "unlocked" : status === 0 ? "locked" : "unknown";
       if (catalogStatus.get(id) === "unlocked") continue;
@@ -282,6 +288,7 @@ function applyPetCatalog(data) {
   updateCatalogScope();
   if (page === "catalog") renderResults();
   else catalogDirty = true;
+  if (petsTab === "star") renderStarGaps();
 }
 
 function setCatalogSubview(next, animate = true) {
@@ -294,6 +301,7 @@ function setCatalogSubview(next, animate = true) {
   byId("catalog-list-panel").hidden = catalogSubview !== "list";
   byId("catalog-guides-panel").hidden = catalogSubview !== "guides";
   if (catalogSubview === "guides") {
+    guidesDirty = false;
     renderHomesteadGuides();
     if (changed && animate) enterView(byId("catalog-guides-panel"), { x: 14, opacity: .35, duration: motionSwap });
   } else if (changed && animate) {
@@ -333,10 +341,11 @@ function exportedLaborEfficiency() {
 
 function homesteadOutput(candidate, target, field) {
   const { grade, talents } = candidate;
-  const exported = exportedLaborEfficiency();
-  const raw = exported ? exported[grade]?.[field] : laborOutputRates?.basisPointsByScore[field]?.[grade - 1];
+  const fromExport = exportedLaborEfficiency()?.[grade]?.[field];
+  const useExport = Number.isInteger(fromExport) && fromExport >= 0 && fromExport < 10000;
+  const raw = useExport ? fromExport : laborOutputRates?.basisPointsByScore[field]?.[grade - 1];
   const hasRate = Number.isInteger(raw) && raw >= 0 && raw < 10000;
-  const rateInfo = hasRate ? `${field} = ${raw} · ${raw / 100}%（${exported ? "存档配表" : "内置参考表"}）` : "";
+  const rateInfo = hasRate ? `${field} = ${raw} · ${raw / 100}%（${useExport ? "存档配表" : "内置参考表"}）` : "";
   if (field !== "maturity" && !hasRate) return { base: null, total: null, label: "" };
   const scoreEffect = raw / 10000;
   if (field === "SeedRecycle" || field === "SeedHarvest") {
@@ -383,6 +392,38 @@ function homesteadJobCandidates(laborId) {
   return candidates;
 }
 
+function jumpToPet(row) {
+  const { pet } = row;
+  const targetBox = petBoxes.some(box => String(box.index) === String(pet.box_index))
+    ? String(pet.box_index) : "";
+  selectedPetBox = targetBox;
+  byId("pets-box").value = targetBox;
+  syncPetSelect("pets-box");
+  if (releaseFilter && row.release?.tier !== releaseFilter) {
+    releaseFilter = "";
+    updatePetFilters();
+  }
+  byId("pets-query").value = "";
+  for (const id of ["pets-element", "pets-assignment"]) {
+    const filter = byId(id);
+    const checked = filter.querySelectorAll("input:checked");
+    if (!checked.length) continue;
+    for (const input of checked) input.checked = false;
+    filter.dispatchEvent(new Event("change"));
+  }
+  if (Object.keys(petFilters).length && !matchesPetFilters(row, petFilters)) applyPetFilters({});
+  selectedGuid = pet.guid;
+  petDetailCollapsed = false;
+  setPage("pets");
+  renderPets();
+  requestAnimationFrame(() => {
+    const activeCard = byId("pets-cards").querySelector('.pet-card[aria-pressed="true"]');
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    activeCard?.scrollIntoView({ behavior, block: "center" });
+    activeCard?.focus({ preventScroll: true });
+  });
+}
+
 function renderHomesteadCandidate({ row, grade, talents, output }) {
   const { pet, species } = row;
   const name = pet.name?.trim() || species?.name || `物种 ${pet.pet_id}`;
@@ -396,10 +437,12 @@ function renderHomesteadCandidate({ row, grade, talents, output }) {
   const panelEffect = output.base == null ? "" : ` · 基础 +${Math.floor(output.base * 100 + 1e-7)}%`;
   const scoreDetails = [output.rateInfo, output.base == null ? "" : `未取整基础效率 +${(output.base * 100).toFixed(2)}%`]
     .filter(Boolean).join(" · ");
-  return el("li", { cls: "guide-candidate" }, [
+  const button = el("button", {
+    type: "button", cls: "guide-candidate", title: `在「我的奇波」中查看 ${name}`,
+  }, [
     petArt(pet),
-    el("div", { cls: "guide-candidate-info" }, [
-      el("div", { cls: "guide-candidate-head" }, [
+    el("span", { cls: "guide-candidate-info" }, [
+      el("span", { cls: "guide-candidate-head" }, [
         el("strong", { text: name, title: name }),
         el("span", { cls: "guide-candidate-output" }, [
           el("b", { cls: "guide-candidate-score", text: total }),
@@ -408,13 +451,15 @@ function renderHomesteadCandidate({ row, grade, talents, output }) {
       ]),
       el("small", { cls: "guide-candidate-location",
         text: [species?.name !== name ? species?.name : "", location].filter(Boolean).join(" · ") }),
-      ...(talents.length ? [el("div", { cls: "guide-candidate-talents" }, talents.map(talent =>
+      ...(talents.length ? [el("span", { cls: "guide-candidate-talents" }, talents.map(talent =>
         el("span", {
           cls: "guide-owned", title: talent.desc,
           text: `${talent.name} Lv.${talent.level}${talent.effect ? ` · ${talent.effect.label} ${talent.effect.percent}%` : ""}`,
         })))] : []),
     ]),
   ]);
+  button.addEventListener("click", () => jumpToPet(row));
+  return el("li", {}, [button]);
 }
 
 function renderHomesteadCandidates({ laborId, job, outputTargets, recommendationCount = 3 }) {
@@ -471,10 +516,12 @@ function ranchProductionPlan(groups, slots) {
     products: group.kibos.map(id => kiboById.get(id)?.ranch).find(items => items?.length) ?? [],
   }));
   const flexGroups = allocations.filter(({ group }) => group.flex);
-  for (let i = 0; i < flex; i++) {
-    const allocation = flexGroups[i % flexGroups.length];
-    allocation.count++;
-    allocation.extra++;
+  if (flexGroups.length) {
+    for (let i = 0; i < flex; i++) {
+      const allocation = flexGroups[i % flexGroups.length];
+      allocation.count++;
+      allocation.extra++;
+    }
   }
   return { base, flex, allocations };
 }
@@ -569,7 +616,7 @@ function renderHomesteadGuides(animate = false) {
     el("div", { cls: "guide-overview" }, [
       el("h2", { text: homestead.title }),
       el("p", { cls: "muted", text: hasInventory
-        ? `用${exportedLaborEfficiency() ? "存档配表" : "内置参考表"}换算基础效果，再计入所选场景适用的天赋。总效率为理论值，未计入心得、建筑加成和配方取整。返料和饱腹单列。`
+        ? "优先用存档配表换算基础效果，缺项用内置参考表。总效率计入该场景适用的天赋，未计入心得、建筑加成和配方取整。返料和饱腹单列。"
         : "载入「我的奇波」数据后，可按工种评分和对口天赋推荐仓库个体。" }),
       ...(!hasInventory ? [el("p", { cls: "muted", text: homestead.summary })] : []),
     ]),
@@ -1267,9 +1314,15 @@ function setPage(name, focus = false) {
   if (page === "pets" || page === "catalog") {
     refreshPets({ silent: true });
     if (petsLive && !liveTimer) liveTimer = setInterval(syncPets, 2000);
-    if (page === "catalog" && catalogDirty) {
-      catalogDirty = false;
-      renderResults();
+    if (page === "catalog") {
+      if (catalogDirty) {
+        catalogDirty = false;
+        renderResults();
+      }
+      if (catalogSubview === "guides" && guidesDirty) {
+        guidesDirty = false;
+        renderHomesteadGuides();
+      }
     }
   } else {
     clearInterval(liveTimer);
@@ -1388,7 +1441,7 @@ function shouldPlayIcon(image) {
 
 // 列表里只有当前选中的那只在播，其余回到首帧；详情大图一并跟上。
 function syncCardPlayback() {
-  if (page !== "pets") return;
+  if (page !== "pets" || petsTab !== "warehouse") return;
   const cards = byId("pets-cards");
   if (cards) {
     for (const card of cards.querySelectorAll(".pet-card")) {
@@ -1537,6 +1590,7 @@ function renderPetsEmpty() {
   byId("pets-detail").replaceChildren(el("p", {
     cls: "placeholder", text: "选择 pets.json 后，这里显示等级、总评、小屋槽位与图鉴资料。",
   }));
+  if (petsTab === "star") renderStarGaps();
   setPetBusy(false);
 }
 
@@ -1648,6 +1702,7 @@ async function runPetRefresh({ silent = false } = {}) {
         const hadScope = catalogScopeAvailable;
         catalogScopeAvailable = false;
         catalogStatus = new Map();
+        starCounts = new Map();
         catalogStatusReady = true;
         catalogScope = "all";
         updateCatalogScope();
@@ -1697,6 +1752,7 @@ async function runPetRefresh({ silent = false } = {}) {
     const hadScope = catalogScopeAvailable;
     catalogScopeAvailable = false;
     catalogStatus = new Map();
+    starCounts = new Map();
     catalogStatusReady = true;
     catalogScope = "all";
     updateCatalogScope();
@@ -1715,6 +1771,7 @@ async function runPetRefresh({ silent = false } = {}) {
     byId("pets-cards").replaceChildren(petNotice("无法读取奇波数据", String(error?.message ?? error), true));
     updatePetDetailVisibility(false);
     byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择 pets.json 后即可继续。" }));
+    if (petsTab === "star") renderStarGaps();
   } finally {
     petBusy = false;
     setPetBusy(false);
@@ -1906,7 +1963,12 @@ function applyPetSnapshot(snapshot, { fromCache = false } = {}) {
   updatePetFilters();
   renderPets();
   applyPetCatalog(data);
-  if (page === "catalog" && catalogSubview === "guides") renderHomesteadGuides();
+  if (page === "catalog" && catalogSubview === "guides") {
+    guidesDirty = false;
+    renderHomesteadGuides();
+  } else {
+    guidesDirty = true;
+  }
 }
 
 function updatePetFilters() {
@@ -2436,6 +2498,126 @@ function renderPets() {
     : [petNotice("没有符合条件的奇波", emptyHint)]));
   renderPetDetail(found.find(row => row.pet.guid === selectedGuid) ?? null);
   syncCardPlayback();
+  if (petsTab === "star") renderStarGaps();
+}
+
+const petsTabKey = "kibobox.pets-tab";
+
+function loadPetsTab() {
+  try {
+    return localStorage.getItem(petsTabKey) === "star" ? "star" : "warehouse";
+  } catch {
+    return "warehouse";
+  }
+}
+
+function setPetsTab(name) {
+  petsTab = name === "star" ? "star" : "warehouse";
+  try {
+    localStorage.setItem(petsTabKey, petsTab);
+  } catch {
+    // The view still switches without browser storage.
+  }
+  byId("view-pets").dataset.petsTab = petsTab;
+  byId("pets-star-panel").hidden = petsTab !== "star";
+  for (const button of byId("pets-tabs").querySelectorAll("[data-pets-tab]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.petsTab === petsTab));
+  }
+  if (petsTab === "star") {
+    stopAllPetIcons();
+    renderStarGaps();
+  } else {
+    syncCardPlayback();
+  }
+}
+
+// 星结补漏以图鉴全量为准：没有 pet_catalog 记录的物种按 0 次算。
+function starGapList() {
+  return rows
+    .map(row => {
+      const count = Math.min(5, Number(starCounts.get(String(row.id)) ?? 0));
+      return { row, count, diff: 5 - count };
+    })
+    .filter(item => item.diff > 0);
+}
+
+function renderStarRow({ row, count, diff }) {
+  const button = el("button", { type: "button", cls: "pets-star-row" }, [
+    artwork(row, { decorative: true, lazy: true }),
+    el("span", { cls: "pets-star-no", text: row.number || "—" }),
+    el("span", { cls: "pets-star-name", text: row.name }),
+    el("span", { cls: "pets-star-progress", text: `${count}/5` }),
+    el("span", { cls: "pets-star-diff", text: `差 ${diff}` }),
+  ]);
+  button.addEventListener("click", () => showDetails(row));
+  return button;
+}
+
+function renderStarGaps() {
+  const groupsHost = byId("pets-star-groups");
+  const summary = byId("pets-star-summary");
+  if (!groupsHost || !summary) return;
+
+  if (!rows.length) {
+    summary.textContent = "图鉴数据尚未载入。";
+    groupsHost.replaceChildren();
+    return;
+  }
+  if (!catalogStatusReady || !catalogScopeAvailable) {
+    summary.textContent = "";
+    groupsHost.replaceChildren(petNotice(
+      "还没有星结记录",
+      "在「设置 → 数据来源」导入含图鉴记录的 pets.json 后，这里会按物种列出还差几只。",
+    ));
+    return;
+  }
+
+  const sort = byId("pets-star-sort").value;
+  const onlyOne = byId("pets-star-only-one").checked;
+  const byNumber = (a, b) => String(a.row.number ?? "").localeCompare(String(b.row.number ?? ""), "zh-CN", { numeric: true });
+  const all = starGapList().sort((a, b) => (sort === "name"
+    ? String(a.row.name ?? "").localeCompare(String(b.row.name ?? ""), "zh-CN")
+    : byNumber(a, b)));
+
+  const buckets = [
+    { title: "差 1 只", open: true, items: all.filter(item => item.diff === 1) },
+    { title: "差 2–4 只", open: true, items: all.filter(item => item.diff >= 2 && item.diff <= 4) },
+    { title: "差 5 只（还没星结过）", open: false, items: all.filter(item => item.diff === 5) },
+  ].filter(bucket => bucket.items.length && (!onlyOne || bucket.items.every(item => item.diff === 1)));
+
+  // 摘要跟随筛选，勾选「只看差 1 只」后不该还显示总数。
+  const shown = buckets.reduce((acc, bucket) => ({
+    count: acc.count + bucket.items.length,
+    gap: acc.gap + bucket.items.reduce((sum, item) => sum + item.diff, 0),
+  }), { count: 0, gap: 0 });
+
+  summary.replaceChildren(
+    el("strong", { text: String(shown.count) }),
+    document.createTextNode(" 个物种未满 · 共差 "),
+    el("strong", { text: String(shown.gap) }),
+    document.createTextNode(" 次星结"),
+  );
+
+  if (!buckets.length) {
+    groupsHost.replaceChildren(el("p", {
+      cls: "pets-star-empty",
+      text: onlyOne ? "没有只差 1 只的物种。" : "所有物种都已星结满 5 次。",
+    }));
+    return;
+  }
+
+  groupsHost.replaceChildren(...buckets.map(bucket => {
+    const details = el("details", { cls: "pets-star-group" });
+    if (bucket.open) details.open = true;
+    details.append(
+      el("summary", {}, [
+        el("span", { text: bucket.title }),
+        el("span", { cls: "muted", text: `${bucket.items.length} 个物种` }),
+      ]),
+      ...bucket.items.map(renderStarRow),
+    );
+    return details;
+  }));
 }
 
 function comprehensionGrade(level, rankNames) {
@@ -3074,6 +3256,11 @@ function setSearchExpanded(expanded, focus = true) {
 }
 
 function bindEvents() {
+  for (const button of byId("pets-tabs").querySelectorAll("[data-pets-tab]")) {
+    button.addEventListener("click", () => setPetsTab(button.dataset.petsTab));
+  }
+  byId("pets-star-sort").addEventListener("change", renderStarGaps);
+  byId("pets-star-only-one").addEventListener("change", renderStarGaps);
   for (const button of byId("view-tabs").querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => setPage(button.dataset.view));
   }
@@ -3268,7 +3455,15 @@ function bindEvents() {
     } else {
       updatePetDetailVisibility(false);
     }
-    if (artStyleChanged && rows.length) renderResults();
+    if (artStyleChanged) {
+      if (rows.length) renderResults();
+      if (page === "catalog" && catalogSubview === "guides") {
+        guidesDirty = false;
+        renderHomesteadGuides();
+      } else {
+        guidesDirty = true;
+      }
+    }
     if (wasCollapsed !== petDetailCollapsed && petRows.length > 0) {
       if (petDetailCollapsed) {
         enterView(byId("pets-cards"), { opacity: .8, duration: motionSwap });
@@ -3460,6 +3655,7 @@ async function start() {
   ]));
   setOptions(byId("sort"), [...sorts.keys()]);
   bindEvents();
+  setPetsTab(loadPetsTab());
   updateCatalogScope();
   renderFilters();
   updateSort();
