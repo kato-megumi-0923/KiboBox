@@ -32,6 +32,7 @@ const (
 	updateFlag      = "--updated"
 	waitPIDFlag     = "--wait-pid"
 	updateCacheTTL  = 5 * time.Minute
+	autoCheckTTL    = 2 * time.Hour
 	updateLogLimit  = 64 * 1024
 )
 
@@ -123,6 +124,45 @@ func stagedExePath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, updateAssetName), nil
+}
+
+// lastCheckFile 记录上次检查的时间。GitHub 未认证接口每 IP 每小时只有 60 次，
+// 靠它把「每次启动都打一次」压到两小时一次。
+func lastCheckFile() (string, error) {
+	dir, err := updateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "lastcheck"), nil
+}
+
+func readLastCheck() time.Time {
+	file, err := lastCheckFile()
+	if err != nil {
+		return time.Time{}
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return time.Time{}
+	}
+	ts, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	if err != nil || ts <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(ts, 0)
+}
+
+func markChecked(at time.Time) {
+	file, err := lastCheckFile()
+	if err != nil {
+		return
+	}
+	go func() {
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			return
+		}
+		_ = os.WriteFile(file, []byte(strconv.FormatInt(at.Unix(), 10)), 0600)
+	}()
 }
 
 func parseSHA256Digest(raw string) string {
@@ -745,6 +785,7 @@ func finishCheck(status UpdateStatus, recordTime bool) UpdateStatus {
 	}
 	if recordTime {
 		updater.lastChecked = time.Now()
+		markChecked(updater.lastChecked)
 	}
 	if status.State == "ready" && status.Error == "" && updater.startupErr != "" {
 		status.Error = updater.startupErr
@@ -775,6 +816,15 @@ func (UpdateService) Check(force bool) UpdateStatus {
 		updater.mu.Unlock()
 		return s
 	}
+	if !force && updater.lastChecked.IsZero() {
+		updater.lastChecked = readLastCheck()
+	}
+	// 自动检查两小时内不重复请求，避免把 GitHub 的匿名配额打光；手动点仍强制检查。
+	if !force && !updater.lastChecked.IsZero() && time.Since(updater.lastChecked) < autoCheckTTL {
+		s := updater.status
+		updater.mu.Unlock()
+		return s
+	}
 	if !force && !updater.lastChecked.IsZero() && time.Since(updater.lastChecked) < updateCacheTTL &&
 		(updater.status.State == "up_to_date" || updater.status.State == "ready") {
 		s := updater.status
@@ -788,6 +838,8 @@ func (UpdateService) Check(force bool) UpdateStatus {
 
 	rel, asset, err := fetchLatestRelease()
 	if err != nil {
+		// 失败也记一次时间，免得每次重启都去撞同一个限额。
+		markChecked(time.Now())
 		if pending, _, perr := readPendingUpdate(); perr == nil {
 			return finishCheck(UpdateStatus{
 				State:           "ready",
@@ -937,6 +989,21 @@ func (UpdateService) ApplyNow(ctx context.Context) error {
 	return err
 }
 
+// rateLimitError turns GitHub's 403 into something actionable: the anonymous
+// quota is 60 requests per hour per IP, and X-RateLimit-Reset says when it is
+// back. Telling the user "请稍后再试" without a number is useless.
+func rateLimitError(resp *http.Response) error {
+	if resp.Header.Get("X-RateLimit-Remaining") == "0" {
+		if ts, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && ts > 0 {
+			if wait := time.Until(time.Unix(ts, 0)); wait > 0 {
+				return fmt.Errorf("GitHub 接口限额已用完（每小时 60 次），约 %d 分钟后恢复", int(wait.Minutes())+1)
+			}
+		}
+		return fmt.Errorf("GitHub 接口限额已用完（每小时 60 次），请稍后再试")
+	}
+	return fmt.Errorf("GitHub API 请求受限，请稍后再试")
+}
+
 func fetchLatestRelease() (githubRelease, githubAsset, error) {
 	client := updateHTTPClient(10 * time.Second)
 	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/"+updateRepo+"/releases/latest", nil)
@@ -952,8 +1019,8 @@ func fetchLatestRelease() (githubRelease, githubAsset, error) {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusForbidden {
-		return githubRelease{}, githubAsset{}, fmt.Errorf("GitHub API 请求受限，请稍后再试")
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		return githubRelease{}, githubAsset{}, rateLimitError(resp)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return githubRelease{}, githubAsset{}, fmt.Errorf("检查更新失败（HTTP %d）", resp.StatusCode)
