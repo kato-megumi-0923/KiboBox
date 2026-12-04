@@ -1301,8 +1301,12 @@ function setPage(name, focus = false) {
   byId("view-pets").hidden = page !== "pets";
   byId("view-counter").hidden = page !== "counter";
   // 动画只在「我的奇波」页跑，切走时停掉，避免隐藏页面在后台持续换图。
-  if (page === "pets") syncCardPlayback();
-  else stopAllPetIcons();
+  if (page === "pets") {
+    syncCardPlayback();
+    syncTabIndicator(byId("pets-tabs"), true);
+  } else {
+    stopAllPetIcons();
+  }
   if (previous !== page) {
     const direction = Math.sign(pages.indexOf(page) - pages.indexOf(previous));
     enterView(byId(`view-${page}`), { x: 16 * direction, opacity: .28, duration: motionPage });
@@ -2524,6 +2528,7 @@ function setPetsTab(name) {
   for (const button of byId("pets-tabs").querySelectorAll("[data-pets-tab]")) {
     button.setAttribute("aria-pressed", String(button.dataset.petsTab === petsTab));
   }
+  syncTabIndicator(byId("pets-tabs"));
   if (petsTab === "star") {
     stopAllPetIcons();
     renderStarGaps();
@@ -3291,6 +3296,7 @@ function bindEvents() {
   });
   tabResize.observe(byId("view-tabs"));
   tabResize.observe(guideTabs);
+  tabResize.observe(byId("pets-tabs"));
   byId("pets-query").addEventListener("input", () => {
     clearTimeout(petQueryTimer);
     petQueryTimer = setTimeout(renderPets, 110);
