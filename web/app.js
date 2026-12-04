@@ -3739,7 +3739,8 @@ function renderUpdateStatus(status) {
   meta.hidden = !meta.textContent;
 
   notes.textContent = status.notes || "";
-  notes.hidden = !status.notes || status.state === "up_to_date" || status.state === "error";
+  // 更新说明常驻：即使已经是最新版，也让人能看到这一版改了什么。
+  notes.hidden = !status.notes;
 
   switch (status.state) {
     case "checking":
