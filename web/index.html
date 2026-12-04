@@ -17,6 +17,7 @@
       <button type="button" data-view="counter" aria-pressed="false">属性克制</button>
     </nav>
     <div class="header-actions">
+      <button type="button" class="quiet update-trigger" id="check-update"><span class="update-dot" aria-hidden="true" hidden></span><span id="check-update-label">检查更新</span></button>
       <button type="button" class="quiet" id="configure-icon">程序图标</button>
       <a class="source" href="https://promilia.wiki/pet" target="_blank" rel="noreferrer">资料来源 <span aria-hidden="true">↗</span></a>
     </div>
@@ -289,16 +290,20 @@
       <footer class="dialog-actions"><button type="button" class="quiet" id="pets-filter-clear">清空条件</button><button class="primary" type="submit">应用筛选</button></footer>
     </form>
   </dialog>
-  <dialog id="filter-dialog" class="compact-dialog" aria-labelledby="filter-title">
+  <dialog id="filter-dialog" class="compact-dialog catalog-filter-dialog" aria-labelledby="filter-title">
     <form id="filter-form" method="dialog">
-      <header class="dialog-heading"><h2 id="filter-title"></h2><button type="button" class="close" aria-label="关闭">×</button></header>
-      <label class="search option-search"><span class="search-icon" aria-hidden="true"></span>
+      <header class="dialog-heading"><h2 id="filter-title" tabindex="-1" autofocus></h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <label class="search option-search" id="option-search"><span class="search-icon" aria-hidden="true"></span>
         <input id="option-query" type="search" aria-label="搜索筛选选项" placeholder="搜索选项">
       </label>
-      <label class="option-mode"><input id="all-values" type="checkbox"> 同时满足所选值</label>
-      <div class="dialog-scroll" id="options"></div>
-      <footer class="dialog-actions"><button type="button" class="quiet" id="clear-options">清空选择</button>
-        <button type="submit" class="primary">应用筛选</button></footer>
+      <div class="dialog-scroll catalog-filter-options" id="options"></div>
+      <footer class="dialog-actions catalog-filter-actions">
+        <label class="option-mode"><input id="all-values" type="checkbox"> 同时满足所选值</label>
+        <div class="catalog-filter-buttons">
+          <button type="button" class="quiet" id="clear-options">清空选择</button>
+          <button type="submit" class="primary">应用筛选</button>
+        </div>
+      </footer>
     </form>
   </dialog>
   <dialog id="config-dialog" class="compact-dialog" aria-labelledby="config-title">
@@ -344,6 +349,26 @@
       <button type="button" class="close" aria-label="关闭">×</button>
     </header>
     <div id="detail-content"></div>
+  </dialog>
+
+  <dialog id="update-dialog" class="compact-dialog" aria-labelledby="update-title">
+    <form id="update-form" method="dialog">
+      <header class="dialog-heading"><h2 id="update-title">检查更新</h2><button type="button" class="close" aria-label="关闭">×</button></header>
+      <div class="dialog-scroll update-body">
+        <p id="update-status" class="update-status"></p>
+        <p id="update-meta" class="dialog-hint" hidden></p>
+        <progress id="update-progress" class="update-progress" max="100" value="0" hidden></progress>
+        <pre id="update-notes" class="update-notes" hidden></pre>
+        <p id="update-error" class="icon-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-actions update-actions">
+        <a id="update-release-link" class="source" href="https://github.com/kato-megumi-0923/KiboBox/releases/latest" target="_blank" rel="noreferrer">发布页 ↗</a>
+        <div class="catalog-filter-buttons">
+          <button type="button" class="quiet" id="update-recheck">重新检查</button>
+          <button type="button" class="primary" id="update-apply" hidden>立即重启更新</button>
+        </div>
+      </footer>
+    </form>
   </dialog>
 </body>
 </html>

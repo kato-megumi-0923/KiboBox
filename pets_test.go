@@ -8,6 +8,8 @@ import (
 )
 
 func TestPetLibraryPreservesHeroIDs(t *testing.T) {
+	// Keep the test from overwriting the real %LOCALAPPDATA%\KiboBox\pets-cache.json.
+	t.Setenv("LOCALAPPDATA", "")
 	path := filepath.Join(t.TempDir(), "pets.json")
 	const export = `{"pets":[{"hero_id":72057600130741467},{"hero_id":"72057647375381723"},{"hero_id":0},{}]}`
 	if err := os.WriteFile(path, []byte(export), 0600); err != nil {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo"
 )
@@ -34,6 +35,7 @@ type PetSourceStat struct {
 type PetSnapshot struct {
 	Path     string          `json:"path"`
 	Modified int64           `json:"modified"`
+	Size     int64           `json:"size"`
 	Total    int             `json:"total"`
 	Unique   int             `json:"unique"`
 	Data     json.RawMessage `json:"data"`
@@ -47,6 +49,92 @@ func petSourceFile() (string, error) {
 		return "", fmt.Errorf("无法找到本机数据目录")
 	}
 	return filepath.Join(local, "KiboBox", "pets-source.json"), nil
+}
+
+// petCacheFile 保存最近一次成功读取的快照，文件丢失时用它兜底。
+// 放 Go 侧而不是 localStorage：1MB+ 的仓库对象写浏览器存储会卡顿，还会挤占配额。
+var petCacheMu sync.Mutex
+
+type petCachePayload struct {
+	Path     string          `json:"path"`
+	Modified int64           `json:"modified"`
+	Size     int64           `json:"size"`
+	Data     json.RawMessage `json:"data"`
+}
+
+func petCacheFile() (string, error) {
+	local := os.Getenv("LOCALAPPDATA")
+	if local == "" {
+		return "", fmt.Errorf("无法找到本机数据目录")
+	}
+	return filepath.Join(local, "KiboBox", "pets-cache.json"), nil
+}
+
+func savePetCacheAsync(path string, modified, size int64, raw []byte) {
+	copied := make([]byte, len(raw))
+	copy(copied, raw)
+	go func() {
+		file, err := petCacheFile()
+		if err != nil {
+			return
+		}
+		payload, err := json.Marshal(petCachePayload{
+			Path:     path,
+			Modified: modified,
+			Size:     size,
+			Data:     json.RawMessage(copied),
+		})
+		if err != nil {
+			return
+		}
+		petCacheMu.Lock()
+		defer petCacheMu.Unlock()
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			return
+		}
+		tmp := file + ".tmp"
+		if err := os.WriteFile(tmp, payload, 0600); err != nil {
+			return
+		}
+		_ = os.Rename(tmp, file)
+	}()
+}
+
+func parsePetSnapshot(path string, modified, size int64, raw []byte) (PetSnapshot, error) {
+	var payload struct {
+		Schema    int `json:"schema"`
+		TotalPets int `json:"total_pets"`
+		Unique    int `json:"unique_species"`
+		Pets      []struct {
+			HeroID json.RawMessage `json:"hero_id"`
+		} `json:"pets"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return PetSnapshot{}, fmt.Errorf("不是有效的 JSON：%w", err)
+	}
+	if len(payload.Pets) == 0 {
+		return PetSnapshot{}, fmt.Errorf("文件里没有奇波记录，请选择包含奇波数据的 JSON 文件")
+	}
+	total := payload.TotalPets
+	if total <= 0 {
+		total = len(payload.Pets)
+	}
+	heroIDs := make([]string, len(payload.Pets))
+	for i, pet := range payload.Pets {
+		id := strings.Trim(string(pet.HeroID), "\"")
+		if _, err := strconv.ParseUint(id, 10, 64); err == nil {
+			heroIDs[i] = id
+		}
+	}
+	return PetSnapshot{
+		Path:     path,
+		Modified: modified,
+		Size:     size,
+		Total:    total,
+		Unique:   payload.Unique,
+		Data:     json.RawMessage(raw),
+		HeroIDs:  heroIDs,
+	}, nil
 }
 
 func readPetConfig() (string, error) {
@@ -171,39 +259,38 @@ func (PetLibrary) Load(path string) (PetSnapshot, error) {
 	if err != nil {
 		return PetSnapshot{}, err
 	}
-	var payload struct {
-		Schema    int `json:"schema"`
-		TotalPets int `json:"total_pets"`
-		Unique    int `json:"unique_species"`
-		Pets      []struct {
-			HeroID json.RawMessage `json:"hero_id"`
-		} `json:"pets"`
+	modified := info.ModTime().UnixMilli()
+	size := info.Size()
+	snapshot, err := parsePetSnapshot(path, modified, size, raw)
+	if err != nil {
+		return PetSnapshot{}, err
 	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return PetSnapshot{}, fmt.Errorf("不是有效的 JSON：%w", err)
+	savePetCacheAsync(path, modified, size, raw)
+	return snapshot, nil
+}
+
+// LoadCache returns the last valid snapshot stored in LOCALAPPDATA, or an
+// empty snapshot when nothing usable has been cached yet.
+func (PetLibrary) LoadCache() (PetSnapshot, error) {
+	file, err := petCacheFile()
+	if err != nil {
+		return PetSnapshot{}, nil
 	}
-	if len(payload.Pets) == 0 {
-		return PetSnapshot{}, fmt.Errorf("文件里没有奇波记录，请选择包含奇波数据的 JSON 文件")
+	petCacheMu.Lock()
+	raw, err := os.ReadFile(file)
+	petCacheMu.Unlock()
+	if err != nil {
+		return PetSnapshot{}, nil
 	}
-	total := payload.TotalPets
-	if total <= 0 {
-		total = len(payload.Pets)
+	var cached petCachePayload
+	if err := json.Unmarshal(raw, &cached); err != nil || len(cached.Data) == 0 {
+		return PetSnapshot{}, nil
 	}
-	heroIDs := make([]string, len(payload.Pets))
-	for i, pet := range payload.Pets {
-		id := strings.Trim(string(pet.HeroID), "\"")
-		if _, err := strconv.ParseUint(id, 10, 64); err == nil {
-			heroIDs[i] = id
-		}
+	snapshot, err := parsePetSnapshot(cached.Path, cached.Modified, cached.Size, cached.Data)
+	if err != nil {
+		return PetSnapshot{}, nil
 	}
-	return PetSnapshot{
-		Path:     path,
-		Modified: info.ModTime().UnixMilli(),
-		Total:    total,
-		Unique:   payload.Unique,
-		Data:     json.RawMessage(raw),
-		HeroIDs:  heroIDs,
-	}, nil
+	return snapshot, nil
 }
 
 // Forget drops the remembered path.

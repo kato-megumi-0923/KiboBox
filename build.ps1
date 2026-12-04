@@ -5,9 +5,12 @@ try {
     # 版本号 + 构建日期写进 web/version.json，供 main.go 注入窗口标题与前端显示。
     $meta = Get-Content -LiteralPath (Join-Path $projectPath 'mygo.json') -Raw | ConvertFrom-Json
     $buildDate = Get-Date -Format 'yyyyMMdd'
+    # 精确到秒的 UTC 构建时间，供静默更新比较新旧版本（本地重建的包不会被旧版覆盖）。
+    $builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $payload = [ordered]@{
         version = $meta.version
         build   = $buildDate
+        builtAt = $builtAt
         display = "$($meta.version) · $buildDate"
     } | ConvertTo-Json
     $versionPath = Join-Path $projectPath 'web/version.json'

@@ -19,15 +19,16 @@ import (
 //go:embed web
 var frontend embed.FS
 
-// buildInfo 由 build.ps1 在编译前写入 web/version.json，包含版本号与构建日期。
+// buildInfo 由 build.ps1 在编译前写入 web/version.json，包含版本号、构建日期与 UTC 构建时间。
 type buildInfo struct {
 	Version string `json:"version"`
 	Build   string `json:"build"`
+	BuiltAt string `json:"builtAt"`
 	Display string `json:"display"`
 }
 
 func loadBuildInfo() buildInfo {
-	fallback := buildInfo{Version: "0.3.2", Display: "0.3.2"}
+	fallback := buildInfo{Version: "0.3.3", Display: "0.3.3"}
 	raw, err := frontend.ReadFile("web/version.json")
 	if err != nil {
 		return fallback
@@ -115,16 +116,23 @@ func previousLayout() string {
 }
 
 func main() {
+	build := loadBuildInfo()
+	currentBuild = build
+	waitForParentExit()
+	cleanupStalePartFile()
+	applyPendingUpdate()
 	site, err := fs.Sub(frontend, "web")
 	if err != nil {
 		log.Fatal(err)
 	}
-	build := loadBuildInfo()
 	mygo.SetFrontend(site)
 	mygo.App.SetName("KiboBox")
 	mygo.Bind(IconSettings{})
 	mygo.Bind(PetLibrary{})
+	mygo.Bind(UpdateService{})
 	mygo.App.WhenReady(func() {
+		// 新版本能正常跑满 30 秒才删旧 exe，启动即崩时还留有回退余地。
+		time.AfterFunc(30*time.Second, cleanupOldExecutable)
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:           "KiboBox " + build.Display,
 			Width:           1260,

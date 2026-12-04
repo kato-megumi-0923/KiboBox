@@ -114,6 +114,7 @@ const elementCounter = [
 let page = "pets";
 let petPath = "";
 let petModified = 0;
+let petSize = 0;
 let petRows = [];
 let petFilters = {};
 let petDetailSections = loadPetDetailSections();
@@ -180,6 +181,7 @@ async function restoreIcon() {
 
 function setOptions(select, values) {
   select.replaceChildren(...values.map(value => el("option", { value, text: value })));
+  syncSelectMenu(select);
 }
 
 function getTerms() {
@@ -397,21 +399,21 @@ function jumpToPet(row) {
   const targetBox = petBoxes.some(box => String(box.index) === String(pet.box_index))
     ? String(pet.box_index) : "";
   selectedPetBox = targetBox;
-  byId("pets-box").value = targetBox;
-  syncPetSelect("pets-box");
+  const boxSelect = byId("pets-box");
+  boxSelect.value = targetBox;
+  syncSelectMenu(boxSelect);
   if (releaseFilter && row.release?.tier !== releaseFilter) {
     releaseFilter = "";
     updatePetFilters();
   }
   byId("pets-query").value = "";
+  // 先静默清掉冲突条件，切页后只渲染一次。
   for (const id of ["pets-element", "pets-assignment"]) {
-    const filter = byId(id);
-    const checked = filter.querySelectorAll("input:checked");
-    if (!checked.length) continue;
-    for (const input of checked) input.checked = false;
-    filter.dispatchEvent(new Event("change"));
+    petMultiMenus.get(id)?.reset({ render: false });
   }
-  if (Object.keys(petFilters).length && !matchesPetFilters(row, petFilters)) applyPetFilters({});
+  if (Object.keys(petFilters).length && !matchesPetFilters(row, petFilters)) {
+    applyPetFilters({}, { render: false });
+  }
   selectedGuid = pet.guid;
   petDetailCollapsed = false;
   setPetsTab("warehouse");
@@ -491,7 +493,9 @@ function renderHomesteadCandidates({ laborId, job, outputTargets, recommendation
     render(Number(filter.value));
   });
   render(Number(filter.value));
-  return el("div", { cls: "guide-candidate-group" }, [filter, list]);
+  const group = el("div", { cls: "guide-candidate-group" }, [filter, list]);
+  setupSelectMenu(filter);
+  return group;
 }
 
 function exportedStationLimit(value, minimum = 0) {
@@ -798,12 +802,15 @@ function openFilter(name) {
     for (const value of row.facets[name]) counts.set(value, (counts.get(value) ?? 0) + 1);
   }
   activeFilter = { name, values: new Set(selected.get(name)?.values), counts };
+  const showSearch = options.get(name).length > 10;
+  byId("options").classList.toggle("is-two-column", !showSearch || name === "对决标签");
+  byId("option-search").hidden = !showSearch;
   byId("filter-title").textContent = name;
   byId("option-query").value = "";
   byId("all-values").checked = selected.get(name)?.all ?? false;
   renderOptions();
   openDialog(byId("filter-dialog"));
-  byId("option-query").focus();
+  byId("options").scrollTop = 0;
 }
 
 function renderOptions() {
@@ -816,8 +823,10 @@ function renderOptions() {
       if (box.checked) activeFilter.values.add(value);
       else activeFilter.values.delete(value);
     });
-    return el("label", { cls: "option-row" }, [
-      box, el("span", { text: value }), el("span", { cls: "option-count", text: activeFilter.counts.get(value) ?? 0 }),
+    return el("label", { cls: "pets-menu-option catalog-filter-option" }, [
+      box,
+      el("span", { cls: "pets-menu-label", text: value }),
+      el("span", { cls: "pets-menu-count", text: activeFilter.counts.get(value) ?? 0 }),
     ]);
   }));
   if (!choices.length) byId("options").append(el("p", { cls: "empty", text: "没有匹配选项" }));
@@ -1643,6 +1652,7 @@ async function choosePets() {
     if (!chosen) return;
     petPath = chosen;
     petModified = 0;
+    petSize = 0;
     await refreshPets();
   } catch (error) {
     console.error("无法选择奇波数据", error);
@@ -1675,7 +1685,7 @@ async function syncPets() {
   try {
     const stat = await petCall("Current");
     if (!stat?.path || !stat.exists) return;
-    if (stat.path === petPath && stat.modified === petModified) return;
+    if (stat.path === petPath && stat.modified === petModified && stat.size === petSize) return;
     petPath = stat.path;
     await refreshPets();
   } catch (error) {
@@ -1729,11 +1739,11 @@ async function runPetRefresh({ silent = false } = {}) {
           renderPetSource();
           return;
         }
-        if (restoreCachedPets()) return;
+        if (await restoreCachedPets()) return;
         showPetSourceUnavailable();
         return;
       }
-      if (stat.path === petPath && stat.modified === petModified) {
+      if (stat.path === petPath && stat.modified === petModified && stat.size === petSize) {
         if (petSourceState === "cache") {
           petSourceState = "ok";
           renderPetSource();
@@ -1752,7 +1762,7 @@ async function runPetRefresh({ silent = false } = {}) {
       renderPetSource();
       return;
     }
-    if (restoreCachedPets()) return;
+    if (await restoreCachedPets()) return;
     petRows = [];
     const hadScope = catalogScopeAvailable;
     catalogScopeAvailable = false;
@@ -1785,25 +1795,9 @@ async function runPetRefresh({ silent = false } = {}) {
 
 const petCacheKey = "kibobox.pets-cache";
 
-// 上次成功加载的快照，文件被移动/删除时用它兜底，避免仓库页突然变空。
-function cachePetSnapshot(snapshot) {
-  try {
-    localStorage.setItem(petCacheKey, JSON.stringify({
-      path: snapshot.path,
-      modified: snapshot.modified,
-      total: snapshot.total,
-      unique: snapshot.unique,
-      data: snapshot.data,
-      heroIds: snapshot.heroIds,
-      savedAt: Date.now(),
-    }));
-  } catch (error) {
-    // 超出 localStorage 限额时放弃缓存，不影响正常浏览。
-    console.warn("奇波数据缓存失败", error);
-  }
-}
-
-function readPetCache() {
+// 旧版把整份快照塞进 localStorage，1MB+ 会卡一帧还占配额。现在由 Go 侧
+// 落盘到 LOCALAPPDATA，这里只负责读旧缓存做一次性迁移。
+function readLegacyPetCache() {
   try {
     const raw = localStorage.getItem(petCacheKey);
     if (!raw) return null;
@@ -1814,10 +1808,22 @@ function readPetCache() {
   }
 }
 
-function restoreCachedPets() {
-  const cached = readPetCache();
-  if (!cached) return false;
-  applyPetSnapshot({ ...cached, path: petPath || cached.path }, { fromCache: true });
+// 上次成功加载的快照，文件被移动/删除时用它兜底，避免仓库页突然变空。
+async function restoreCachedPets() {
+  if (hasPetBridge()) {
+    try {
+      const cached = await petCall("LoadCache");
+      if (Array.isArray(cached?.data?.pets) && cached.data.pets.length) {
+        applyPetSnapshot({ ...cached, path: petPath || cached.path }, { fromCache: true });
+        return true;
+      }
+    } catch (error) {
+      console.warn("读取本地奇波缓存失败", error);
+    }
+  }
+  const legacy = readLegacyPetCache();
+  if (!legacy) return false;
+  applyPetSnapshot({ ...legacy, path: petPath || legacy.path }, { fromCache: true });
   return true;
 }
 
@@ -1858,6 +1864,7 @@ function applyPetSnapshot(snapshot, { fromCache = false } = {}) {
   petPath = snapshot?.path || petPath;
   petData = data;
   petModified = snapshot?.modified ?? 0;
+  petSize = snapshot?.size ?? 0;
   petBoxes = Array.isArray(data.boxes) ? data.boxes : [];
   const sixNames = data.six_dim_names ?? {};
   const rankNames = data.comprehension_rank_names ?? {};
@@ -1961,8 +1968,12 @@ function applyPetSnapshot(snapshot, { fromCache = false } = {}) {
   petSourceState = fromCache ? "cache" : "ok";
   renderPetSource();
   if (!fromCache) {
-    // 1MB+ 的数据写 localStorage 会卡一帧，放到渲染之后。
-    setTimeout(() => cachePetSnapshot(snapshot), 0);
+    // Go 侧 Load 已经把快照写到 LOCALAPPDATA，这里顺手清掉旧版遗留的 localStorage 大对象。
+    try {
+      localStorage.removeItem(petCacheKey);
+    } catch {
+      // 清理失败不影响使用。
+    }
   }
   byId("pets-filter-open").disabled = petRows.length === 0;
   updatePetFilters();
@@ -2000,7 +2011,7 @@ function updatePetFilters() {
     selectedPetBox = petBoxes.length ? String(petBoxes[0].index) : "";
   }
   box.value = selectedPetBox;
-  syncPetSelect("pets-box");
+  syncSelectMenu(box);
   updateReleaseFilterUI();
 }
 
@@ -2011,27 +2022,33 @@ function houseOption(value, label, count) {
   });
 }
 
-const petSelectMenus = new Map();
+const selectMenus = new WeakMap();
 
-function setupPetToolbarMenu(filter, summary, panel, minWidth = 172) {
-  filter.setAttribute("name", "pet-toolbar-menu");
-  const position = () => {
-    const edge = 8;
-    const { left } = summary.getBoundingClientRect();
-    const viewportWidth = document.documentElement.clientWidth;
-    const width = Math.min(Math.max(summary.offsetWidth, minWidth), viewportWidth - edge * 2);
-    filter.style.setProperty("--menu-width", `${width}px`);
-    filter.style.setProperty("--menu-offset", `${Math.min(0, viewportWidth - edge - left - width)}px`);
-  };
+function positionDropdown(filter, summary) {
+  const edge = 8;
+  const gap = 5;
+  const viewport = document.documentElement;
+  const anchor = summary.getBoundingClientRect();
+  const width = Math.min(Math.max(summary.offsetWidth, Number(filter.dataset.menuWidth)), viewport.clientWidth - edge * 2);
+  const left = Math.max(edge, Math.min(anchor.left, viewport.clientWidth - edge - width));
+  const above = anchor.top - gap - edge;
+  const below = viewport.clientHeight - anchor.bottom - gap - edge;
+  const height = Math.min(280, viewport.clientHeight * .55);
+  const opensUp = below < height && above > below;
+  filter.dataset.opensUp = String(opensUp);
+  filter.style.setProperty("--menu-width", `${width}px`);
+  filter.style.setProperty("--menu-offset", `${left - anchor.left}px`);
+  filter.style.setProperty("--menu-height", `${Math.max(0, Math.min(height, opensUp ? above : below))}px`);
+}
+
+function setupDropdown(filter, summary, panel, minWidth = 172) {
+  filter.setAttribute("name", "app-dropdown");
+  filter.dataset.menuWidth = minWidth;
   summary.addEventListener("click", () => {
-    if (!filter.open) position();
-  });
-  window.addEventListener("resize", () => {
-    if (filter.open) position();
+    if (!filter.open) positionDropdown(filter, summary);
   });
   filter.addEventListener("keydown", event => {
-    if (!filter.open) return;
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && filter.open) {
       event.preventDefault();
       filter.open = false;
       summary.focus();
@@ -2040,6 +2057,10 @@ function setupPetToolbarMenu(filter, summary, panel, minWidth = 172) {
       const options = Array.from(panel.querySelectorAll("button:not(:disabled), input:not(:disabled)"));
       if (!options.length) return;
       event.preventDefault();
+      if (!filter.open) {
+        positionDropdown(filter, summary);
+        filter.open = true;
+      }
       const current = options.indexOf(document.activeElement);
       const next = event.key === "ArrowDown"
         ? (current + 1) % options.length
@@ -2047,44 +2068,43 @@ function setupPetToolbarMenu(filter, summary, panel, minWidth = 172) {
       options[next].focus();
     }
   });
-  document.addEventListener("click", event => {
-    if (filter.open && !filter.contains(event.target)) filter.open = false;
-  });
 }
 
-function setupPetSelect(id) {
-  const select = byId(id);
-  const label = select.getAttribute("aria-label");
+function setupSelectMenu(select) {
+  const label = select.getAttribute("aria-label") ?? select.labels[0]?.textContent.trim() ?? "选择";
   const value = el("span", { cls: "pets-menu-value" });
   const summary = el("summary", { cls: "outline" }, [value]);
   const panel = el("div", { cls: "pets-multi-options", role: "group", "aria-label": label });
-  const filter = el("details", { cls: "pets-multi-filter pets-select-filter" }, [summary, panel]);
-  const isHouseMenu = id === "pets-box";
+  const filter = el("details", { cls: `pets-multi-filter pets-select-filter ${select.className}`.trim() }, [summary, panel]);
+  const isHouseMenu = select.id === "pets-box";
   panel.classList.toggle("pets-house-options", isHouseMenu);
-  petSelectMenus.set(id, { summary, panel, value });
+  selectMenus.set(select, { filter, label, summary, panel, value });
+  filter.hidden = select.hidden;
   select.after(filter);
   select.hidden = true;
-  setupPetToolbarMenu(filter, summary, panel, isHouseMenu ? 240 : undefined);
+  setupDropdown(filter, summary, panel, isHouseMenu ? 240 : undefined);
+  select.addEventListener("change", () => syncSelectMenu(select));
   panel.addEventListener("click", event => {
     const button = event.target.closest("button[data-value]");
     if (!button || button.disabled) return;
+    filter.open = false;
     if (select.value !== button.dataset.value) {
       select.value = button.dataset.value;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    filter.open = false;
     summary.focus();
   });
-  syncPetSelect(id);
+  syncSelectMenu(select);
 }
 
-function syncPetSelect(id) {
-  const select = byId(id);
-  const { summary, panel, value } = petSelectMenus.get(id);
+function syncSelectMenu(select) {
+  const menu = selectMenus.get(select);
+  if (!menu) return;
+  const { label, summary, panel, value } = menu;
   const current = select.selectedOptions[0]?.textContent ?? "";
   value.textContent = current;
   summary.title = current;
-  summary.setAttribute("aria-label", `${select.getAttribute("aria-label")}：${current}`);
+  summary.setAttribute("aria-label", current ? `${label}：${current}` : label);
   const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.value : undefined;
   const options = Array.from(select.options, option => {
     const { label = option.textContent, count } = option.dataset;
@@ -2110,6 +2130,8 @@ function selectedPetOptions(id) {
   return Array.from(byId(id).querySelectorAll("input:checked"), input => input.value);
 }
 
+const petMultiMenus = new Map();
+
 function setupPetMultiFilter(id, label, choices) {
   const filter = byId(id);
   const value = el("span", { cls: "pets-menu-value", text: `全部${label}` });
@@ -2119,7 +2141,7 @@ function setupPetMultiFilter(id, label, choices) {
     el("span", { text: name }),
   ]));
   const clear = el("button", { type: "button", cls: "quiet", text: "清空选择" });
-  const update = () => {
+  const update = (render = true) => {
     const selected = selectedPetOptions(id);
     const text = selected.length ? choices.filter(([key]) => selected.includes(key)).map(([, name]) => name).join("、") : `全部${label}`;
     value.textContent = text;
@@ -2127,18 +2149,25 @@ function setupPetMultiFilter(id, label, choices) {
     summary.setAttribute("aria-label", `${label}：${text}`);
     filter.dataset.active = String(selected.length > 0);
     clear.disabled = selected.length === 0;
-    renderPets();
+    if (render) renderPets();
   };
+  // 静默重置：跳转定位时先清条件，最后统一渲染一次，避免每清一个筛选项就重绘。
+  const reset = ({ render = true } = {}) => {
+    const checked = filter.querySelectorAll("input:checked");
+    if (!checked.length) return;
+    for (const input of checked) input.checked = false;
+    update(render);
+  };
+  petMultiMenus.set(id, { reset });
   clear.disabled = true;
   clear.addEventListener("click", () => {
-    for (const input of filter.querySelectorAll("input:checked")) input.checked = false;
-    update();
+    reset();
     summary.focus();
   });
   const panel = el("div", { cls: "pets-multi-options", role: "group", "aria-label": label }, [...rows, clear]);
   filter.replaceChildren(summary, panel);
-  setupPetToolbarMenu(filter, summary, panel);
-  filter.addEventListener("change", update);
+  setupDropdown(filter, summary, panel);
+  filter.addEventListener("change", () => update(true));
 }
 
 const releaseFilterOptions = [
@@ -2175,7 +2204,7 @@ function setupPetReleaseFilter() {
   });
   const panel = el("div", { cls: "pets-multi-options", role: "listbox", "aria-label": "放生评估" }, options);
   filter.replaceChildren(summary, panel);
-  setupPetToolbarMenu(filter, summary, panel);
+  setupDropdown(filter, summary, panel);
   releaseFilterUI = { filter, summary, dot, label, options };
   updateReleaseFilterUI();
 }
@@ -2229,8 +2258,9 @@ function selectPetBox(value, direction = 0) {
   const list = cards.parentElement;
   const scrollTop = list.scrollTop;
   selectedPetBox = value;
-  byId("pets-box").value = value;
-  syncPetSelect("pets-box");
+  const box = byId("pets-box");
+  box.value = value;
+  syncSelectMenu(box);
   renderPets();
   if (scrollTop) list.scrollTop = 0;
   enterView(cards, { x: 18 * direction, opacity: .38, duration: motionSwap });
@@ -2373,7 +2403,7 @@ function openPetFilters() {
   openDialog(byId("pets-filter-dialog"));
 }
 
-function applyPetFilters(filters) {
+function applyPetFilters(filters, { render = true } = {}) {
   petFilters = filters;
   const chips = [];
   const chip = (keys, text) => {
@@ -2414,8 +2444,8 @@ function applyPetFilters(filters) {
   const laborCount = Array.isArray(filters.labor) ? filters.labor.length : 0;
   sort.querySelector('[value="labor"]').disabled = laborCount !== 1;
   if (laborCount !== 1 && sort.value === "labor") sort.value = "box";
-  syncPetSelect("pets-sort");
-  renderPets();
+  syncSelectMenu(sort);
+  if (render) renderPets();
 }
 
 function petLaborScore(row, labor) {
@@ -2517,6 +2547,7 @@ function loadPetsTab() {
 }
 
 function setPetsTab(name) {
+  const previous = petsTab;
   petsTab = name === "star" ? "star" : "warehouse";
   try {
     localStorage.setItem(petsTabKey, petsTab);
@@ -2524,7 +2555,8 @@ function setPetsTab(name) {
     // The view still switches without browser storage.
   }
   byId("view-pets").dataset.petsTab = petsTab;
-  byId("pets-star-panel").hidden = petsTab !== "star";
+  const starPanel = byId("pets-star-panel");
+  starPanel.hidden = petsTab !== "star";
   for (const button of byId("pets-tabs").querySelectorAll("[data-pets-tab]")) {
     button.setAttribute("aria-pressed", String(button.dataset.petsTab === petsTab));
   }
@@ -2534,6 +2566,12 @@ function setPetsTab(name) {
     renderStarGaps();
   } else {
     syncCardPlayback();
+  }
+  if (page === "pets" && previous !== petsTab) {
+    const showStar = petsTab === "star";
+    enterView(showStar ? starPanel : byId("pets-layout"), {
+      x: showStar ? 14 : -14, opacity: .35, duration: motionSwap,
+    });
   }
 }
 
@@ -3234,8 +3272,11 @@ function showDetails(row) {
 
 function updateSort() {
   const spec = sorts.get(byId("sort").value);
-  byId("scope").hidden = !spec;
-  setOptions(byId("scope"), spec ? ["自动", ...options.get(spec.facet).filter(value => value !== "不可骑乘")] : []);
+  const scope = byId("scope");
+  const scopeMenu = selectMenus.get(scope).filter;
+  scopeMenu.hidden = !spec;
+  if (!spec) scopeMenu.open = false;
+  setOptions(scope, spec ? ["自动", ...options.get(spec.facet).filter(value => value !== "不可骑乘")] : []);
   renderResults();
 }
 
@@ -3305,8 +3346,15 @@ function bindEvents() {
   setupPetMultiFilter("pets-assignment", "派驻状态", [
     ["home", "家园"], ["home-idle", "家园·无业"], ["ranch", "牧场"], ["unassigned", "未派驻"],
   ]);
-  setupPetSelect("pets-box");
-  setupPetSelect("pets-sort");
+  for (const select of document.querySelectorAll("select")) setupSelectMenu(select);
+  document.addEventListener("click", event => {
+    const menu = document.querySelector('details[name="app-dropdown"][open]');
+    if (menu && !menu.contains(event.target)) menu.open = false;
+  });
+  window.addEventListener("resize", () => {
+    const menu = document.querySelector('details[name="app-dropdown"][open]');
+    if (menu) positionDropdown(menu, menu.querySelector("summary"));
+  });
   byId("pets-box").addEventListener("change", event => selectPetBox(event.target.value));
   setupPetReleaseFilter();
   byId("pets-detail-toggle").addEventListener("click", () => {
@@ -3320,10 +3368,7 @@ function bindEvents() {
   });
   byId("pets-house-prev").addEventListener("click", () => stepPetBox(-1));
   byId("pets-house-next").addEventListener("click", () => stepPetBox(1));
-  byId("pets-sort").addEventListener("change", () => {
-    syncPetSelect("pets-sort");
-    renderPets();
-  });
+  byId("pets-sort").addEventListener("change", renderPets);
   initPetFilterForm();
   const petFilterDialog = byId("pets-filter-dialog");
   const petFilterForm = byId("pets-filter-form");
@@ -3495,6 +3540,37 @@ function bindEvents() {
   const iconForm = byId("icon-form");
   const iconError = byId("icon-error");
   const saveIcon = byId("save-icon");
+  const updateDialog = byId("update-dialog");
+  byId("check-update").addEventListener("click", () => {
+    openDialog(updateDialog);
+    if (lastUpdateStatus?.state === "downloading" || lastUpdateStatus?.state === "checking") {
+      renderUpdateStatus(lastUpdateStatus);
+      startUpdatePolling();
+    } else if (lastUpdateStatus?.state === "ready" || lastUpdateStatus?.state === "applied") {
+      renderUpdateStatus(lastUpdateStatus);
+    } else {
+      runUpdateCheck(true);
+    }
+  });
+  byId("update-recheck").addEventListener("click", () => runUpdateCheck(true));
+  byId("update-apply").addEventListener("click", async () => {
+    const btn = byId("update-apply");
+    btn.disabled = true;
+    byId("update-error").hidden = true;
+    try {
+      await updateCall("ApplyNow");
+      byId("update-status").textContent = "正在重启并应用更新…";
+    } catch (error) {
+      try {
+        renderUpdateStatus(await updateCall("Status"));
+      } catch {
+        // 状态查询失败时直接显示错误。
+      }
+      byId("update-error").textContent = String(error?.message ?? error);
+      byId("update-error").hidden = false;
+      btn.disabled = false;
+    }
+  });
   byId("configure-icon").addEventListener("click", () => {
     iconForm.elements.namedItem("variant").value = currentIcon;
     iconError.hidden = true;
@@ -3557,6 +3633,8 @@ function bindEvents() {
     setSearchExpanded(false, false);
     byId("sort").value = "图鉴编号";
     byId("strength-sort").value = "all";
+    syncSelectMenu(byId("sort"));
+    syncSelectMenu(byId("strength-sort"));
     descending = false;
     updateDirection();
     renderFilters();
@@ -3614,6 +3692,134 @@ function applyBuildVersion() {
   if (badge) {
     badge.textContent = display;
     if (info.build) badge.title = `构建日期 ${info.build}`;
+  }
+}
+
+let updatePollTimer = 0;
+let lastUpdateStatus = null;
+
+function updateCall(method, ...args) {
+  return window.mygo.call(`UpdateService.${method}`, ...args);
+}
+
+function formatBytesMB(bytes) {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function renderUpdateStatus(status) {
+  if (!status) return;
+  lastUpdateStatus = status;
+  const trigger = byId("check-update");
+  const dot = trigger.querySelector(".update-dot");
+  const label = byId("check-update-label");
+  trigger.dataset.state = status.state || "idle";
+  dot.hidden = status.state !== "ready" && status.state !== "applied";
+  label.textContent = status.state === "applied" ? "重启生效"
+    : status.state === "ready" ? "有新版本"
+    : status.state === "downloading" ? "下载更新中" : "检查更新";
+
+  const statusText = byId("update-status");
+  const meta = byId("update-meta");
+  const progress = byId("update-progress");
+  const notes = byId("update-notes");
+  const errorNode = byId("update-error");
+  const releaseLink = byId("update-release-link");
+  const recheckBtn = byId("update-recheck");
+  const applyBtn = byId("update-apply");
+
+  if (status.releaseUrl) releaseLink.href = status.releaseUrl;
+  errorNode.hidden = true;
+  progress.hidden = true;
+  applyBtn.hidden = true;
+  recheckBtn.disabled = status.state === "checking" || status.state === "downloading" || status.state === "applied";
+
+  const current = status.currentDisplay || window.kiboVersion?.display || "";
+  const latest = status.latestLabel || "";
+  meta.textContent = latest && current ? `当前：${current} · 最新：${latest}` : current ? `当前：${current}` : "";
+  meta.hidden = !meta.textContent;
+
+  notes.textContent = status.notes || "";
+  notes.hidden = !status.notes || status.state === "up_to_date" || status.state === "error";
+
+  switch (status.state) {
+    case "checking":
+      statusText.textContent = "正在检查 GitHub Releases…";
+      break;
+    case "downloading": {
+      const pct = status.total > 0 ? Math.min(100, Math.round((status.downloaded / status.total) * 100)) : 0;
+      statusText.textContent = status.total > 0
+        ? `发现新版本，正在静默下载（${pct}% · ${formatBytesMB(status.downloaded)} / ${formatBytesMB(status.total)}）`
+        : "发现新版本，正在静默下载…";
+      progress.hidden = false;
+      progress.value = pct;
+      break;
+    }
+    case "ready":
+      statusText.textContent = "新版本已下载完成，下次启动时将自动更新。";
+      applyBtn.hidden = false;
+      if (status.error) {
+        errorNode.textContent = status.error;
+        errorNode.hidden = false;
+      }
+      break;
+    case "applied":
+      statusText.textContent = "新版本已替换就位，请手动关闭并重新打开 KiboBox。";
+      if (status.error) {
+        errorNode.textContent = status.error;
+        errorNode.hidden = false;
+      }
+      break;
+    case "up_to_date":
+      statusText.textContent = "当前已是最新版本。";
+      break;
+    case "error":
+      statusText.textContent = "检查更新未完成。";
+      errorNode.textContent = status.error || "连接 GitHub 失败，请稍后重试。";
+      errorNode.hidden = false;
+      break;
+    default:
+      statusText.textContent = "点击下方按钮检查新版本。";
+  }
+}
+
+function startUpdatePolling() {
+  if (updatePollTimer) return;
+  updatePollTimer = setInterval(async () => {
+    try {
+      const status = await updateCall("Status");
+      renderUpdateStatus(status);
+      if (status.state !== "downloading" && status.state !== "checking") {
+        clearInterval(updatePollTimer);
+        updatePollTimer = 0;
+      }
+    } catch {
+      clearInterval(updatePollTimer);
+      updatePollTimer = 0;
+    }
+  }, 400);
+}
+
+async function runUpdateCheck(force = false) {
+  if (!hasPetBridge()) return;
+  if (force) {
+    renderUpdateStatus({
+      ...(lastUpdateStatus ?? {}),
+      state: "checking",
+      currentDisplay: window.kiboVersion?.display || "",
+    });
+  }
+  try {
+    const status = await updateCall("Check", force);
+    renderUpdateStatus(status);
+    if (status.state === "downloading" || status.state === "checking") startUpdatePolling();
+  } catch (error) {
+    if (force) {
+      renderUpdateStatus({
+        state: "error",
+        currentDisplay: window.kiboVersion?.display || "",
+        error: String(error?.message ?? error),
+      });
+    }
   }
 }
 
@@ -3682,6 +3888,12 @@ async function start() {
     // Off by default.
   }
   setPetsLive(savedLive, { persist: false });
+  if (hasPetBridge()) {
+    // 先把上次替换的结果回显出来（ready 带失败原因 / applied），不用等网络检查。
+    updateCall("Status").then(renderUpdateStatus).catch(() => {});
+    // 启动 2 秒后静默检查更新，不打扰首页渲染。
+    setTimeout(() => runUpdateCheck(false), 2000);
+  }
 }
 
 start().catch(error => {

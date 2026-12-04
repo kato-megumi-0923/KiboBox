@@ -246,10 +246,15 @@ function evaluateRelease(rows, data, config = loadReleaseConfig()) {
     }
     for (const group of bySpecies.values()) {
       if (group.some(row => row.release.tier === "hard_protect" || row.release.tier === "value_protect")) continue;
+      // 个别个体可能缺 pet_talent_id，先归一成 0，避免 NaN 让整条比较链失效。
+      const num = value => {
+        const n = Number(value);
+        return Number.isFinite(n) ? n : 0;
+      };
       const better = (a, b) =>
-        (Number(b.pet_talent_id) - Number(a.pet_talent_id)) ||
-        (Number(b.grade) - Number(a.grade)) ||
-        (Number(b.lv) - Number(a.lv));
+        (num(b.pet_talent_id) - num(a.pet_talent_id)) ||
+        (num(b.grade) - num(a.grade)) ||
+        (num(b.lv) - num(a.lv));
       let best = group[0];
       for (const row of group) {
         if (better(best.pet, row.pet) > 0) best = row;
