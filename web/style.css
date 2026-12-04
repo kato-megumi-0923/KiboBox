@@ -420,6 +420,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .pets-view { padding-bottom: 34px; }
 /* 我的奇波：仓库 / 星结补漏 视图切换 */
 .pets-tabs { position: relative; display: inline-flex; width: fit-content; margin-bottom: 4px; }
+.pets-tabs button { position: relative; z-index: 1; }
 .pets-tabs .tab-indicator { border-radius: 6px; }
 .pets-tabs.has-indicator button[aria-pressed="true"] { background: transparent; box-shadow: none; }
 #view-pets[data-pets-tab="star"] .pets-heading .pets-tools,
