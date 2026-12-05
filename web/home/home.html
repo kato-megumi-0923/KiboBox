@@ -161,19 +161,27 @@
         <p class="sub" id="home-jobs-summary">按个体工种评分排列已拥有的奇波</p>
       </div>
       <div class="row">
-        <label class="field" for="home-jobs-labor">工种
-          <select id="home-jobs-labor">
-            <option value="5">耕作</option>
-            <option value="6">浇水</option>
-            <option value="7">采矿</option>
-            <option value="9">照料</option>
-          </select>
-        </label>
         <button class="btn" type="button" id="home-jobs-refresh">刷新</button>
       </div>
     </div>
-    <p class="notice">在岗 = 存档里挂在牧场或家园工位上的奇波（现在 16/32，其中 4 个空位）；其余为未派工，后面跟的是仓储小屋格位。工分换算成百分比加成还没核实，这里只做比较，不自动写进「奇波与科技」。</p>
-    <div class="jobs-grid" id="home-jobs-grid"></div>
+    <div class="seg compact" id="home-jobs-mode" role="tablist" aria-label="派工分组">
+      <button type="button" role="tab" data-jobmode="home" aria-selected="true">劳作</button>
+      <button type="button" role="tab" data-jobmode="ranch" aria-selected="false">牧场</button>
+    </div>
+    <p class="notice" id="home-jobs-note">只列当前已入驻的奇波：劳作按建筑排，牧场按区块排。</p>
+    <div class="table-wrap">
+      <table class="data-table" id="home-jobs-table">
+        <thead>
+          <tr>
+            <th scope="col">奇波</th>
+            <th scope="col">等级</th>
+            <th scope="col">岗位</th>
+            <th scope="col">工种评分</th>
+          </tr>
+        </thead>
+        <tbody id="home-jobs-body"></tbody>
+      </table>
+    </div>
     <p class="notice" id="home-jobs-empty" hidden>读不到奇波快照，先在「我的奇波」页刷新一次数据。</p>
   </section>
 

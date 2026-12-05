@@ -452,16 +452,44 @@
 
   // —— 派工 ——
   const LABOR_NAMES = { "1": "燃火", "2": "手工", "3": "伐木", "4": "元素", "5": "耕作", "6": "浇水", "7": "采矿", "9": "照料", "11": "锻造" };
-  let jobsLoaded = false;
+  let jobsRows = null;
+  let jobsMeta = null;
+
+  function paintJobs() {
+    const body = $("home-jobs-body");
+    if (!jobsRows) return;
+    const mode = $("home-jobs-mode")?.querySelector('[aria-selected="true"]')?.dataset.jobmode || "home";
+    const rows = jobsRows.filter((row) => (mode === "ranch" ? row.job.group === 2 : row.job.group !== 2));
+    body.replaceChildren();
+    for (const { pet, job } of rows) {
+      const labs = (Array.isArray(pet.labor_info) ? pet.labor_info : [pet.labor_info])
+        .filter(Boolean)
+        .map((info) => ({ name: LABOR_NAMES[String(info.laborId)] || jobsMeta.names[String(info.laborId)] || `工种${info.laborId}`, grade: Number(info.laborGrade) || 0 }))
+        .sort((a, b) => b.grade - a.grade);
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><span class="strong">${pet.name}</span></td>
+        <td>Lv.${pet.lv || "-"}</td>
+        <td><span class="pill ${mode === "ranch" ? "" : "pill-market"}">${job.place}</span></td>
+        <td><div class="row job-labor">${labs.length ? labs.map((l) => `<span class="pill">${l.name} ${l.grade}</span>`).join("") : '<span class="sub">—</span>'}</div></td>`;
+      body.appendChild(tr);
+    }
+    $("home-jobs-empty").hidden = rows.length > 0;
+    if (!rows.length) $("home-jobs-empty").textContent = mode === "ranch" ? "牧场里没有奇波" : "家园工位上没有奇波";
+    const hub = jobsRows.filter((row) => row.job.group !== 2).length;
+    const ranch = jobsRows.length - hub;
+    $("home-jobs-summary").textContent = mode === "ranch"
+      ? `牧场 ${ranch} 只 · 按区块排列`
+      : `劳作 ${hub} 只 · 家园工位 ${jobsMeta.used}/${jobsMeta.limit}`;
+  }
 
   async function renderJobs(force = false) {
-    const grid = $("home-jobs-grid");
     if (!window.mygo || !window.mygo.call) {
       $("home-jobs-empty").hidden = false;
       return;
     }
-    if (jobsLoaded && !force) return;
-    grid.textContent = "正在读取奇波快照…";
+    if (jobsRows && !force) { paintJobs(); return; }
+    $("home-jobs-body").innerHTML = '<tr><td colspan="4" class="sub">正在读取奇波快照…</td></tr>';
     try {
       const snapshot = await window.mygo.call("PetLibrary.LoadCache");
       const data = (snapshot && (snapshot.data || snapshot.Data)) || snapshot || {};
@@ -469,58 +497,26 @@
       const names = { ...LABOR_NAMES, ...(data.labor_names || {}) };
       const builds = data.build_names || {};
       const stationed = new Set((data.home_hub_pet_guids || []).map(String));
-      // 派工状态按存档口径：牧场区块 > 家园工位（建筑名，无建筑就是空位）> 未派工。
-      // 小屋只是仓储格位，按设计稿的写法放在次要位置，不再当作「入驻建筑」。
-      const petStatus = (pet) => {
-        const box = String(pet.box_name || "").trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
+      // 这一页只回答「谁现在在岗、在哪、什么工种」，不排名也不给推荐。
+      const jobOf = (pet) => {
         if (Number(pet.ranch_block_id) > 0) {
           const role = { harvest: "牧场采集", product: "牧场产出" }[pet.ranch_role] || "牧场";
-          return { label: `${role} ${pet.ranch_block_id} 区`, duty: true, box };
+          return { place: `${role} · ${pet.ranch_block_id} 区`, group: 2 };
         }
-        if (pet.in_home_hub === true || stationed.has(String(pet.guid))) {
-          return { label: builds[String(pet.work_build_id)] || "家园空位", duty: true, box };
-        }
-        return { label: "未派工", duty: false, box };
+        const build = builds[String(pet.work_build_id)] || "";
+        return { place: build || "家园 · 空位", group: build ? 0 : 1 };
       };
-      const laborId = $("home-jobs-labor").value;
-      const laborOf = (pet) => {
-        const info = pet.labor_info;
-        if (!info) return null;
-        const list = Array.isArray(info) ? info : [info];
-        return list.find((entry) => String(entry.laborId) === laborId) || null;
-      };
-      const all = pets
-        .map((pet) => {
-          const info = laborOf(pet);
-          return info ? { pet, grade: Number(info.laborGrade) || 0 } : null;
-        })
-        .filter(Boolean)
-        .sort((a, b) => b.grade - a.grade
-          || Number(b.pet.grade || 0) - Number(a.pet.grade || 0)
-          || Number(a.pet.box_index || 0) - Number(b.pet.box_index || 0)
-          || Number(a.pet.box_slot || 0) - Number(b.pet.box_slot || 0));
-      const rows = all.slice(0, 18);
-      grid.replaceChildren();
-      for (const row of rows) {
-        const card = document.createElement("article");
-        card.className = "job-card";
-        const status = petStatus(row.pet);
-        card.innerHTML = `
-          <div class="dish-name">${row.pet.name}</div>
-          <div class="sub">${names[laborId] || "工种"} ${row.grade} · Lv.${row.pet.lv || "-"}</div>
-          <div class="row job-where">
-            <span class="pill ${status.duty ? "pill-market" : ""}">${status.label}</span>
-            ${status.box ? `<span class="sub">${status.box}</span>` : ""}
-          </div>`;
-        grid.appendChild(card);
-      }
-      $("home-jobs-empty").hidden = rows.length > 0;
-      if (!rows.length) $("home-jobs-empty").textContent = `没有${names[laborId] || "该工种"}的奇波`;
-      const dutyCount = all.filter((row) => row.pet.in_home_hub === true || stationed.has(String(row.pet.guid))).length;
-      $("home-jobs-summary").textContent = `${names[laborId] || "工种"}候选 ${all.length} 只 · 前 ${rows.length} 名 · 该工种在岗 ${dutyCount} 只 · 家园工位 ${Number(data.home_stationed_count) || 0}/${Number(data.home_stationed_limit) || 0}`;
-      jobsLoaded = true;
+      jobsMeta = { names, used: Number(data.home_stationed_count) || 0, limit: Number(data.home_stationed_limit) || 0 };
+      jobsRows = pets
+        .filter((pet) => pet.in_home_hub === true || Number(pet.ranch_block_id) > 0 || stationed.has(String(pet.guid)))
+        .map((pet) => ({ pet, job: jobOf(pet) }))
+        .sort((a, b) => a.job.group - b.job.group
+          || a.job.place.localeCompare(b.job.place, "zh")
+          || Number(b.pet.lv || 0) - Number(a.pet.lv || 0));
+      paintJobs();
     } catch (error) {
-      grid.replaceChildren();
+      jobsRows = null;
+      $("home-jobs-body").replaceChildren();
       $("home-jobs-empty").hidden = false;
       $("home-jobs-empty").textContent = `读取失败：${error && error.message ? error.message : error}`;
     }
@@ -626,8 +622,15 @@
     });
 
     $("home-plan-run").addEventListener("click", () => renderPlan(true));
-    $("home-jobs-labor").addEventListener("change", () => renderJobs(true));
     $("home-jobs-refresh").addEventListener("click", () => renderJobs(true));
+    $("home-jobs-mode").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-jobmode]");
+      if (!button) return;
+      for (const tab of $("home-jobs-mode").querySelectorAll("[data-jobmode]")) {
+        tab.setAttribute("aria-selected", String(tab === button));
+      }
+      paintJobs();
+    });
     for (const id of ["home-plan-stock", "home-plan-shop-seeds", "home-plan-aux", "home-plan-boosted"]) {
       $(id).addEventListener("change", () => renderPlan(true));
     }
