@@ -59,6 +59,8 @@ node tools/check-engine.mjs       # 用同一份 settings.json 打印前几行�
 
 产物是 `build/KogyokuBox.exe` 与 `build/latest.json`；版本号取 `mygo.json`，构建日期自动拼接。更新日志要在编译前写进本文件，`latest.json` 从这里抽取。
 
+> 必须走 `build.ps1`（内部是 `go tool mygo build`）：它才会套用窗口化子系统、写版本信息并嵌入程序图标。直接 `go build` 出来的是控制台程序，双击会多一个黑窗、Explorer 里也是默认图标。
+
 ## 更新日志
 
 ### 0.1.0 · 20261205
