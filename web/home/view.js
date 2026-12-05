@@ -310,7 +310,9 @@
     const body = $("home-crop-rows");
     body.replaceChildren();
     let rows = E.seeds.slice();
-    if (cropFilter === "fertile") rows = rows.filter((seed) => seed.supportsFertile);
+    // 良田能种全部 67 种，旱田（常规田）能种 52 种，差的正好是 15 个果树种子；
+    // 所以这个筛选只在「只能种良田」上有意义，别再叫「可种良田」（那样等于全选）。
+    if (cropFilter === "fertile") rows = rows.filter((seed) => (seed.fields || []).includes("良田") && !(seed.fields || []).includes("旱田"));
     const query = $("home-crop-search").value.trim().toLowerCase();
     if (query) rows = rows.filter((seed) => `${seed.name} ${seed.cropName}`.toLowerCase().includes(query));
     rows.sort((a, b) => b.bestDishPerPlotHour - a.bestDishPerPlotHour);
