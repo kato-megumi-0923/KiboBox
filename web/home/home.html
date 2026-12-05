@@ -4,34 +4,24 @@
       <h1>家园收益</h1>
       <p class="muted" id="home-sub">蓝色星原：旅谣 · 数据加载中…</p>
     </div>
-    <p class="muted home-hero-hint">田地、奇波科技与行情是共用参数，改动会同时影响收益、作物和推荐。</p>
+    <p class="muted home-hero-hint">田地与奇波科技改动只影响收益和作物；行情和特价推荐在「推荐」页。</p>
   </header>
 
   <div class="seg" id="home-tabs" role="tablist" aria-label="家园页面">
     <button type="button" role="tab" data-tab="income" aria-selected="true">收益</button>
     <button type="button" role="tab" data-tab="crops" aria-selected="false">作物与种子</button>
-    <button type="button" role="tab" data-tab="market" aria-selected="false">行商</button>
     <button type="button" role="tab" data-tab="plan" aria-selected="false">推荐</button>
     <button type="button" role="tab" data-tab="jobs" aria-selected="false">派工</button>
     <button type="button" role="tab" data-tab="inventory" aria-selected="false">库存</button>
   </div>
 
-  <div class="params" aria-label="家园共用参数">
-    <label class="field" for="home-normal">常规田 <input id="home-normal" type="number" min="0" max="200" step="1"></label>
-    <label class="field" for="home-fertile">良田 <input id="home-fertile" type="number" min="0" max="200" step="1"></label>
-    <button class="btn" type="button" id="home-production-open">奇波与科技</button>
-    <label class="field" for="home-market-mode">行情
-      <select id="home-market-mode">
-        <option value="today">今日实价</option>
-        <option value="tomorrow">明日预估</option>
-        <option value="manual">手动倍率</option>
-      </select>
-    </label>
-    <label class="field" for="home-multiplier" id="home-multiplier-wrap" hidden>倍率 <input id="home-multiplier" type="number" min="1" max="3" step="0.05"></label>
-    <span class="muted sub push" id="home-active-production"></span>
-  </div>
-
   <section class="pane" data-pane="income">
+    <div class="params" aria-label="田地与科技参数">
+      <label class="field" for="home-normal">常规田 <input id="home-normal" type="number" min="0" max="200" step="1"></label>
+      <label class="field" for="home-fertile">良田 <input id="home-fertile" type="number" min="0" max="200" step="1"></label>
+      <button class="btn" type="button" id="home-production-open">奇波与科技</button>
+      <span class="muted sub push" id="home-active-production"></span>
+    </div>
     <div class="metrics">
       <div class="metric"><span class="sub">榜首单田收益</span><b id="home-best-rate">—</b><span class="sub" id="home-best-name"></span></div>
       <div class="metric"><span class="sub">全田满负荷估算</span><b id="home-all-rate">—</b><span class="sub" id="home-plot-note"></span></div>
@@ -109,27 +99,48 @@
     <p class="sub next-section">有效亩产已按当前良田比例、土壤科技折算；生长时间为提速后的估算。</p>
   </section>
 
-  <section class="pane" data-pane="market" hidden>
+  <section class="pane" data-pane="plan" hidden>
     <div class="section-head">
       <div>
-        <h2>行情</h2>
+        <h2>今日行情</h2>
         <p class="sub" id="home-market-date">还没有同步记录</p>
       </div>
       <div class="row">
+        <label class="field" for="home-market-mode">
+          <select id="home-market-mode">
+            <option value="today">今日实价</option>
+            <option value="tomorrow">明日预估</option>
+            <option value="manual">手动倍率</option>
+          </select>
+        </label>
+        <label class="field" for="home-multiplier" id="home-multiplier-wrap" hidden><input id="home-multiplier" type="number" min="1" max="3" step="0.05" aria-label="手动倍率"></label>
         <button class="btn" type="button" id="home-market-sync">同步今日行情</button>
         <button class="btn quiet" type="button" id="home-market-clear">清空行情</button>
       </div>
     </div>
-    <h3 class="section-title">今日加成</h3>
-    <div class="chips" id="home-market-today"></div>
-    <h3 class="section-title">明日预估</h3>
-    <div class="chips" id="home-market-tomorrow"></div>
+    <div class="market-block">
+      <div>
+        <h3 class="section-title">今日加成</h3>
+        <div class="chips" id="home-market-today"></div>
+      </div>
+      <div>
+        <h3 class="section-title">明日预估</h3>
+        <div class="chips" id="home-market-tomorrow"></div>
+      </div>
+    </div>
     <p class="notice" id="home-market-status" hidden></p>
-    <p class="sub next-section">点击标签切换倍率（1.0 → 1.35 → 1.5 → 2.0）。同步走行商手记接口，失败时保留上一次结果。</p>
-  </section>
+    <p class="sub">点击标签切换倍率（1.0 → 1.35 → 1.5 → 2.0）。同步走行商手记接口，失败时保留上一次结果。</p>
 
-  <section class="pane" data-pane="plan" hidden>
-    <div class="section-head">
+    <div class="section-head next-section">
+      <div>
+        <h2>特价推荐</h2>
+        <p class="sub" id="home-deal-summary">命中今日加成的料理，按每田·时收益排序</p>
+      </div>
+    </div>
+    <div class="table-wrap" id="home-deal-table"><table class="data-table"><thead><tr><th>料理</th><th>命中标签</th><th class="num">倍率</th><th class="num">售价</th><th class="num">每田·时</th></tr></thead><tbody id="home-deal-rows"></tbody></table></div>
+    <p class="notice" id="home-deal-empty" hidden>当前没有命中加成标签的料理，先同步行情或手动点标签加倍率。</p>
+
+    <div class="section-head next-section">
       <div>
         <h2>种植与加工推荐</h2>
         <p class="sub" id="home-plan-summary">按当前田地、库存和计划时长排田</p>
@@ -148,6 +159,7 @@
       <label class="check"><input type="checkbox" id="home-plan-stock"> 用现有库存</label>
       <label class="check"><input type="checkbox" id="home-plan-shop-seeds"> 计入每日买种</label>
       <label class="check"><input type="checkbox" id="home-plan-aux"> 允许缺辅助料</label>
+      <label class="check"><input type="checkbox" id="home-plan-boosted"> 只看行情加成</label>
       <span class="muted sub" id="home-plan-note"></span>
     </div>
     <div class="columns">

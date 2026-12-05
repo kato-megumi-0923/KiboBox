@@ -76,6 +76,9 @@
     $("home-plan-stock").checked = state.recUseStock;
     $("home-plan-shop-seeds").checked = state.recIncludeDailyShop;
     $("home-plan-aux").checked = !state.recLimitAux;
+    // 「只看行情加成」是这版新加的可见开关，旧配置里的隐形 true 一律不继承。
+    $("home-plan-boosted").checked = false;
+    state.recBoostedOnly = false;
     $("home-market-mode").value = state.usingTomorrowMarket ? "tomorrow" : "today";
     $("home-active-production").textContent = productionSummary();
     $("home-multiplier-wrap").hidden = $("home-market-mode").value !== "manual";
@@ -323,6 +326,29 @@
     }
   }
 
+  // —— 特价推荐：只看命中加成标签的料理 ——
+  function renderDeals() {
+    const rows = $("home-deal-rows");
+    if (!rows) return;
+    rows.replaceChildren();
+    const boosted = E.foods
+      .filter((food) => food.matchedTag && food.marketMult > 1 && food.coinsPerPlotHour > 0)
+      .sort((a, b) => b.coinsPerPlotHour - a.coinsPerPlotHour)
+      .slice(0, 8);
+    const label = state.usingTomorrowMarket ? "明日预估" : "今日加成";
+    $("home-deal-summary").textContent = boosted.length
+      ? `命中${label}的料理，按每田·时收益排序`
+      : `还没有命中${label}的料理，先同步行情或点标签加倍率`;
+    $("home-deal-empty").hidden = boosted.length > 0;
+    $("home-deal-table").hidden = boosted.length === 0;
+    for (const food of boosted) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${food.name}</td><td><span class="pill pill-market">${food.matchedTag}</span></td><td class="num">${food.marketMult.toFixed(2)}×</td><td class="num">${fmtInt(food.effectivePrice)}</td><td class="num">${fmt1(food.coinsPerPlotHour)}</td>`;
+      tr.addEventListener("click", () => openRecipe(food));
+      rows.appendChild(tr);
+    }
+  }
+
   function marketChip(tag, value, onClick) {
     const chip = document.createElement("button");
     chip.type = "button";
@@ -340,7 +366,6 @@
     if (next <= 1) delete state.marketBoosts[tag];
     else state.marketBoosts[tag] = next;
     headerRefresh();
-    renderMarket();
     E.saveSettings();
   }
 
@@ -350,6 +375,7 @@
     state.recUseStock = $("home-plan-stock").checked;
     state.recIncludeDailyShop = $("home-plan-shop-seeds").checked;
     state.recLimitAux = !$("home-plan-aux").checked;
+    state.recBoostedOnly = $("home-plan-boosted").checked;
     const plan = E.recommend();
     $("home-plan-coins").textContent = `${fmtInt(plan.totalCoins)} 币`;
     $("home-plan-dishes").textContent = `${plan.totalDishes} 份料理`;
@@ -381,7 +407,10 @@
     }
     if (!plan.dishList.length) {
       const tr = document.createElement("tr");
-      tr.innerHTML = '<td colspan="4" class="sub">当前条件下排不出料理，试试放宽库存或买种限制。</td>';
+      const reason = state.recBoostedOnly
+        ? "「只看行情加成」开着，但当前没有命中加成标签的料理：同步行情或取消这个勾选。"
+        : "当前条件下排不出料理，试试放宽库存或买种限制。";
+      tr.innerHTML = `<td colspan="4" class="sub">${reason}</td>`;
       dishRows.appendChild(tr);
     }
     if (!plan.plantList.length) {
@@ -493,9 +522,12 @@
   function renderTab() {
     if (tab === "income") renderIncome();
     else if (tab === "crops") renderCrops();
-    else if (tab === "market") renderMarket();
-    else if (tab === "plan") renderPlan();
-    else if (tab === "jobs") renderJobs();
+    else if (tab === "plan") {
+      // 行情已经并进推荐页，同一次切换把三块一起刷新。
+      renderMarket();
+      renderDeals();
+      renderPlan();
+    } else if (tab === "jobs") renderJobs();
     else if (tab === "inventory") renderInventory();
   }
 
@@ -565,8 +597,13 @@
         if (!$("home-multiplier").value) $("home-multiplier").value = "1.35";
         applyManualMultiplier($("home-multiplier").value);
       } else {
+        // 切回今日/明日时把加成重建成该模式标签对应的倍率，避免沿用另一天的数据。
+        const tags = state.usingTomorrowMarket ? state.tomorrowMarketTags : state.todayMarketTags;
+        const mult = state.usingTomorrowMarket ? 1.35 : Number(state.marketMult) || 1.35;
+        const boosts = {};
+        for (const tag of tags || []) boosts[tag] = Number(mult.toFixed(2));
+        if (tags && tags.length) state.marketBoosts = boosts;
         headerRefresh();
-        renderMarket();
       }
     });
     $("home-multiplier").addEventListener("change", (event) => applyManualMultiplier(event.target.value));
@@ -584,7 +621,7 @@
     $("home-plan-run").addEventListener("click", () => renderPlan(true));
     $("home-jobs-labor").addEventListener("change", () => renderJobs(true));
     $("home-jobs-refresh").addEventListener("click", () => renderJobs(true));
-    for (const id of ["home-plan-stock", "home-plan-shop-seeds", "home-plan-aux"]) {
+    for (const id of ["home-plan-stock", "home-plan-shop-seeds", "home-plan-aux", "home-plan-boosted"]) {
       $(id).addEventListener("change", () => renderPlan(true));
     }
 
@@ -613,6 +650,7 @@
       const today = result.todayTags || [];
       const tomorrow = result.tomorrowTags || [];
       const mult = Number(result.defaultMult) || 1.35;
+      state.marketMult = mult;
       state.todayMarketTags = today;
       state.tomorrowMarketTags = tomorrow;
       state.marketDate = result.date || new Date().toISOString().slice(0, 10);
@@ -622,7 +660,6 @@
       for (const tag of tags) boosts[tag] = Number(mult.toFixed(2));
       state.marketBoosts = boosts;
       headerRefresh();
-      renderMarket();
       E.saveSettings();
       const exact = Object.keys(state.onlineMarketPrices).length;
       status.textContent = tags.length

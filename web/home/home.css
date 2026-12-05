@@ -368,6 +368,14 @@ html[data-theme="dark"] #view-home {
 #view-home .next-section { margin-top: 2px; }
 
 /* 推荐 */
+#view-home .market-block {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+#view-home .market-block .section-title { margin-bottom: 6px; }
+#view-home .section-head.next-section { margin-top: 24px; }
 #view-home .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #view-home .panel {
   background: var(--card);
