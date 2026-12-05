@@ -231,6 +231,7 @@ html[data-theme="dark"] #view-home {
 }
 
 #view-home .metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#view-home .metrics-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 #view-home .metric {
   display: flex;
@@ -368,13 +369,53 @@ html[data-theme="dark"] #view-home {
 #view-home .next-section { margin-top: 2px; }
 
 /* 推荐 */
-#view-home .market-block {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-  margin-top: 2px;
+/* 行情条：一行装下今日特价 / 明日 / 同步 / 清空 */
+#view-home .market-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 2px 0 12px;
+  padding: 8px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  font-size: 12.5px;
+  color: var(--muted);
 }
-#view-home .market-block .section-title { margin-bottom: 6px; }
+#view-home .market-strip .strip-label { color: var(--muted); }
+#view-home .market-strip .strip-tags { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+#view-home .market-strip .strip-meta { color: var(--muted); }
+#view-home .market-strip .strip-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+#view-home .market-strip select {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+#view-home .market-strip input[type="number"] { width: 64px; height: 26px; font-size: 12px; }
+#view-home .strip-chip {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  line-height: 1.7;
+}
+#view-home .btn.tiny { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+
+#view-home .deal-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.7;
+}
+
 #view-home .section-head.next-section { margin-top: 24px; }
 #view-home .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #view-home .panel {
@@ -494,6 +535,9 @@ html[data-theme="dark"] #view-home {
 
 @media (max-width: 1180px) {
   #view-home .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 推荐页三张卡在 1000 宽也要排成一行，掉成两张会孤零零剩一张。 */
+  #view-home .metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #view-home .metric { padding: 12px 14px; }
   #view-home .columns { grid-template-columns: 1fr; }
 }
 

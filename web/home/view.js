@@ -4,7 +4,6 @@
   if (!E) return;
   const state = E.state;
   const $ = (id) => document.getElementById(id);
-  const BOOST_CYCLE = [1.0, 1.35, 1.5, 2.0];
 
   let tab = "income";
   let foodFilter = "all";
@@ -81,7 +80,7 @@
     state.recBoostedOnly = false;
     $("home-market-mode").value = state.usingTomorrowMarket ? "tomorrow" : "today";
     $("home-active-production").textContent = productionSummary();
-    $("home-multiplier-wrap").hidden = $("home-market-mode").value !== "manual";
+    $("home-multiplier").hidden = $("home-market-mode").value !== "manual";
   }
 
   function allMarketTags() {
@@ -301,72 +300,26 @@
     body.appendChild(frag);
   }
 
-  // —— 行商 ——
+  // —— 行情：收成推荐页顶上的一行 ——
   function renderMarket() {
-    $("home-market-date").textContent = state.marketDate ? `最近同步 ${state.marketDate}` : "还没有同步记录";
+    $("home-market-date").textContent = state.marketDate ? `同步 ${state.marketDate}` : "未同步";
+    const boosts = Object.entries(state.marketBoosts || {}).filter(([, value]) => value > 1);
     const today = $("home-market-today");
     const tomorrow = $("home-market-tomorrow");
     today.replaceChildren();
     tomorrow.replaceChildren();
-    const tags = allMarketTags();
-    for (const tag of tags) {
-      today.appendChild(marketChip(tag, Number(state.marketBoosts[tag] || 1), () => cycleBoost(tag)));
+    if (boosts.length) {
+      for (const [tag, value] of boosts) {
+        const span = document.createElement("span");
+        span.className = "strip-chip";
+        span.textContent = `${tag} ×${value}`;
+        today.appendChild(span);
+      }
+    } else {
+      today.textContent = "没有加成";
     }
-    for (const tag of state.tomorrowMarketTags || []) {
-      const chip = document.createElement("span");
-      chip.className = "chip chip-static";
-      chip.textContent = tag;
-      tomorrow.appendChild(chip);
-    }
-    if (!(state.tomorrowMarketTags || []).length) {
-      const note = document.createElement("span");
-      note.className = "sub";
-      note.textContent = "没有明日预估数据，等下一次同步。";
-      tomorrow.appendChild(note);
-    }
-  }
-
-  // —— 特价推荐：只看命中加成标签的料理 ——
-  function renderDeals() {
-    const rows = $("home-deal-rows");
-    if (!rows) return;
-    rows.replaceChildren();
-    const boosted = E.foods
-      .filter((food) => food.matchedTag && food.marketMult > 1 && food.coinsPerPlotHour > 0)
-      .sort((a, b) => b.coinsPerPlotHour - a.coinsPerPlotHour)
-      .slice(0, 8);
-    const label = state.usingTomorrowMarket ? "明日预估" : "今日加成";
-    $("home-deal-summary").textContent = boosted.length
-      ? `命中${label}的料理，按每田·时收益排序`
-      : `还没有命中${label}的料理，先同步行情或点标签加倍率`;
-    $("home-deal-empty").hidden = boosted.length > 0;
-    $("home-deal-table").hidden = boosted.length === 0;
-    for (const food of boosted) {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${food.name}</td><td><span class="pill pill-market">${food.matchedTag}</span></td><td class="num">${food.marketMult.toFixed(2)}×</td><td class="num">${fmtInt(food.effectivePrice)}</td><td class="num">${fmt1(food.coinsPerPlotHour)}</td>`;
-      tr.addEventListener("click", () => openRecipe(food));
-      rows.appendChild(tr);
-    }
-  }
-
-  function marketChip(tag, value, onClick) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip";
-    chip.setAttribute("aria-pressed", String(value > 1));
-    chip.textContent = value > 1 ? `${tag} ×${value}` : tag;
-    if (onClick) chip.addEventListener("click", onClick);
-    return chip;
-  }
-
-  function cycleBoost(tag) {
-    const current = Number(state.marketBoosts[tag] || 1);
-    const index = BOOST_CYCLE.findIndex((value) => Math.abs(value - current) < 1e-6);
-    const next = BOOST_CYCLE[(index + 1) % BOOST_CYCLE.length];
-    if (next <= 1) delete state.marketBoosts[tag];
-    else state.marketBoosts[tag] = next;
-    headerRefresh();
-    E.saveSettings();
+    const tomorrowTags = state.tomorrowMarketTags || [];
+    tomorrow.textContent = tomorrowTags.length ? tomorrowTags.join(" · ") : "—";
   }
 
   // —— 推荐 ——
@@ -381,8 +334,6 @@
     $("home-plan-dishes").textContent = `${plan.totalDishes} 份料理`;
     $("home-plan-hours-used").textContent = `${plan.usedPlotHours.toFixed(1)} / ${plan.budgetPlotHours.toFixed(0)} 田·时`;
     $("home-plan-budget").textContent = `${state.normalPlots + state.fertilePlots} 块 × ${state.planHours} 小时`;
-    $("home-plan-shop").textContent = `${fmtInt(plan.totalShopCost)} 币`;
-    $("home-plan-shop-seeds").textContent = `买入 ${fmtInt(plan.totalShopSeeds)} 颗种子`;
     $("home-plan-summary").textContent = plan.truncated
       ? "排到计划上限后被截断，下面的结果是已排下的部分。"
       : "按当前田地、库存和计划时长排田。";
@@ -395,7 +346,12 @@
       const origin = item.stockOnlyCrafts && item.stockOnlyCrafts === item.crafts
         ? "纯库存"
         : item.farmCrafts ? "新种植" : "库存+种植";
-      tr.innerHTML = `<td>${item.food.name}</td><td class="num">≈ ${fmtInt(item.qty)}</td><td class="num">${fmtInt(item.revenue)}</td><td class="num sub">${origin}</td>`;
+      const food = item.food;
+      // 命中行情加成的单子直接标出来，省得再去行情行里对标签。
+      const deal = food.matchedTag && food.marketMult > 1
+        ? ` <span class="deal-tag" title="${food.matchedTag} ×${food.marketMult}">特价</span>`
+        : "";
+      tr.innerHTML = `<td>${food.name}${deal}</td><td class="num">≈ ${fmtInt(item.qty)}</td><td class="num">${fmtInt(item.revenue)}</td><td class="num sub">${origin}</td>`;
       dishRows.appendChild(tr);
     }
     const plantRows = $("home-plan-plant-rows");
@@ -525,7 +481,6 @@
     else if (tab === "plan") {
       // 行情已经并进推荐页，同一次切换把三块一起刷新。
       renderMarket();
-      renderDeals();
       renderPlan();
     } else if (tab === "jobs") renderJobs();
     else if (tab === "inventory") renderInventory();
@@ -592,7 +547,7 @@
     $("home-market-mode").addEventListener("change", (event) => {
       const mode = event.target.value;
       state.usingTomorrowMarket = mode === "tomorrow";
-      $("home-multiplier-wrap").hidden = mode !== "manual";
+      $("home-multiplier").hidden = mode !== "manual";
       if (mode === "manual") {
         if (!$("home-multiplier").value) $("home-multiplier").value = "1.35";
         applyManualMultiplier($("home-multiplier").value);

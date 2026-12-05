@@ -102,46 +102,6 @@
   <section class="pane" data-pane="plan" hidden>
     <div class="section-head">
       <div>
-        <h2>今日行情</h2>
-        <p class="sub" id="home-market-date">还没有同步记录</p>
-      </div>
-      <div class="row">
-        <label class="field" for="home-market-mode">
-          <select id="home-market-mode">
-            <option value="today">今日实价</option>
-            <option value="tomorrow">明日预估</option>
-            <option value="manual">手动倍率</option>
-          </select>
-        </label>
-        <label class="field" for="home-multiplier" id="home-multiplier-wrap" hidden><input id="home-multiplier" type="number" min="1" max="3" step="0.05" aria-label="手动倍率"></label>
-        <button class="btn" type="button" id="home-market-sync">同步今日行情</button>
-        <button class="btn quiet" type="button" id="home-market-clear">清空行情</button>
-      </div>
-    </div>
-    <div class="market-block">
-      <div>
-        <h3 class="section-title">今日加成</h3>
-        <div class="chips" id="home-market-today"></div>
-      </div>
-      <div>
-        <h3 class="section-title">明日预估</h3>
-        <div class="chips" id="home-market-tomorrow"></div>
-      </div>
-    </div>
-    <p class="notice" id="home-market-status" hidden></p>
-    <p class="sub">点击标签切换倍率（1.0 → 1.35 → 1.5 → 2.0）。同步走行商手记接口，失败时保留上一次结果。</p>
-
-    <div class="section-head next-section">
-      <div>
-        <h2>特价推荐</h2>
-        <p class="sub" id="home-deal-summary">命中今日加成的料理，按每田·时收益排序</p>
-      </div>
-    </div>
-    <div class="table-wrap" id="home-deal-table"><table class="data-table"><thead><tr><th>料理</th><th>命中标签</th><th class="num">倍率</th><th class="num">售价</th><th class="num">每田·时</th></tr></thead><tbody id="home-deal-rows"></tbody></table></div>
-    <p class="notice" id="home-deal-empty" hidden>当前没有命中加成标签的料理，先同步行情或手动点标签加倍率。</p>
-
-    <div class="section-head next-section">
-      <div>
         <h2>种植与加工推荐</h2>
         <p class="sub" id="home-plan-summary">按当前田地、库存和计划时长排田</p>
       </div>
@@ -150,10 +110,29 @@
         <button class="btn primary" type="button" id="home-plan-run">重算</button>
       </div>
     </div>
-    <div class="metrics metrics-3">
+
+    <div class="market-strip">
+      <span class="strip-label">今日特价</span>
+      <span class="strip-tags" id="home-market-today">—</span>
+      <span class="strip-label">明日</span>
+      <span class="strip-tags" id="home-market-tomorrow">—</span>
+      <span class="strip-meta" id="home-market-date">还没有同步记录</span>
+      <span class="strip-actions">
+        <select id="home-market-mode" aria-label="行情模式">
+          <option value="today">今日实价</option>
+          <option value="tomorrow">明日预估</option>
+          <option value="manual">手动倍率</option>
+        </select>
+        <input id="home-multiplier" type="number" min="1" max="3" step="0.05" aria-label="手动倍率" hidden>
+        <button class="btn tiny" type="button" id="home-market-sync">同步</button>
+        <button class="btn tiny quiet" type="button" id="home-market-clear">清空</button>
+      </span>
+    </div>
+    <p class="notice" id="home-market-status" hidden></p>
+
+    <div class="metrics metrics-2">
       <div class="metric"><span class="sub">预计收入</span><b id="home-plan-coins">—</b><span class="sub" id="home-plan-dishes"></span></div>
       <div class="metric"><span class="sub">田·时占用</span><b id="home-plan-hours-used">—</b><span class="sub" id="home-plan-budget"></span></div>
-      <div class="metric"><span class="sub">买种花费</span><b id="home-plan-shop">—</b><span class="sub" id="home-plan-shop-seeds"></span></div>
     </div>
     <div class="params plan-switches">
       <label class="check"><input type="checkbox" id="home-plan-stock"> 用现有库存</label>
