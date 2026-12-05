@@ -1921,7 +1921,7 @@ function petCrownName(talentId) {
 function petNotice(title, body, withAction = false) {
   const children = [el("strong", { text: title }), el("p", { text: body })];
   if (withAction) {
-    const button = el("button", { type: "button", cls: "primary", text: "选择 pets.json" });
+    const button = el("button", { type: "button", cls: "primary", text: "选择数据文件" });
     button.addEventListener("click", choosePets);
     children.push(button);
   }
@@ -1956,7 +1956,7 @@ function renderPetsEmpty() {
   ));
   updatePetDetailVisibility(false);
   byId("pets-detail").replaceChildren(el("p", {
-    cls: "placeholder", text: "选择 pets.json 后，这里显示等级、总评、小屋槽位与图鉴资料。",
+    cls: "placeholder", text: "选择 mod 导出的 data.json 后，这里显示等级、总评、小屋槽位与图鉴资料。",
   }));
   if (petsTab === "star") renderStarGaps();
   setPetBusy(false);
@@ -1981,7 +1981,7 @@ async function restorePets() {
         true,
       ));
       updatePetDetailVisibility(false);
-      byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择 pets.json 后即可继续。" }));
+      byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择数据文件后即可继续。" }));
       byId("pets-count").textContent = "未读取数据";
       byId("pets-source").textContent = `上次路径：${petPath}`;
       return;
@@ -2142,7 +2142,7 @@ async function runPetRefresh({ silent = false } = {}) {
     byId("pets-count").textContent = "未读取数据";
     byId("pets-cards").replaceChildren(petNotice("无法读取奇波数据", String(error?.message ?? error), true));
     updatePetDetailVisibility(false);
-    byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择 pets.json 后即可继续。" }));
+    byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择数据文件后即可继续。" }));
     if (petsTab === "star") renderStarGaps();
   } finally {
     petBusy = false;
@@ -2191,7 +2191,7 @@ function showPetSourceUnavailable() {
     true,
   ));
   updatePetDetailVisibility(false);
-  byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择 pets.json 后即可继续。" }));
+  byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择数据文件后即可继续。" }));
   byId("pets-count").textContent = "未读取数据";
   byId("pets-source").textContent = `上次路径：${petPath}`;
 }
@@ -3024,7 +3024,7 @@ function renderStarGaps() {
     summary.textContent = "";
     groupsHost.replaceChildren(petNotice(
       "还没有星结记录",
-      "导入含图鉴记录的 pets.json 后，这里会按物种列出还差几只。",
+      "导入含图鉴记录的数据文件后，这里会按物种列出还差几只。",
       true,
     ));
     return;
@@ -4387,6 +4387,15 @@ async function start() {
     // Off by default.
   }
   setPetsLive(savedLive, { persist: false });
+  // 仓库页换成统一数据文件时，奇波页也跟着换，不用再手动选一次。
+  window.addEventListener("kogyoku:data-path", (event) => {
+    const path = event.detail;
+    if (!path) return;
+    petPath = path;
+    petModified = 0;
+    petSize = 0;
+    if (page === "pets" || page === "catalog") refreshPets();
+  });
   if (hasPetBridge()) {
     // 先把上次替换的结果回显出来（ready 带失败原因 / applied），不用等网络检查。
     updateCall("Status").then(renderUpdateStatus).catch(() => {});

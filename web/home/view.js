@@ -171,7 +171,10 @@
     try {
       const raw = await window.mygo.call("InventoryService.ReadInventoryJSON", path);
       const payload = JSON.parse(raw);
-      const farm = payload && (payload.farmlands || payload.Farmlands);
+      // 新模组只导出一个 data.json，背包与田地都在 inventory 里；旧文件仍是平铺。
+      const root = payload && payload.inventory && typeof payload.inventory === "object"
+        ? payload.inventory : payload;
+      const farm = root && (root.farmlands || root.Farmlands);
       if (!farm) return false;
       const normal = Number(farm.normal ?? farm.Normal ?? 0);
       const fertile = Number(farm.fertile ?? farm.Fertile ?? 0);
@@ -195,9 +198,11 @@
     try {
       const raw = await window.mygo.call("InventoryService.ReadInventoryJSON", path);
       const payload = JSON.parse(raw);
+      const root = payload && payload.inventory && typeof payload.inventory === "object"
+        ? payload.inventory : payload;
       const rows = [
-        ...(Array.isArray(payload.items) ? payload.items : []),
-        ...(Array.isArray(payload.seed_warehouse) ? payload.seed_warehouse : []),
+        ...(Array.isArray(root.items) ? root.items : []),
+        ...(Array.isArray(root.seed_warehouse) ? root.seed_warehouse : []),
       ];
       const map = {};
       for (const row of rows) {

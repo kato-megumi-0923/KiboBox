@@ -1,7 +1,7 @@
 // 加工页与仓库页的数据与渲染。
 // 两份数据都只读库存存档，不再单独存一份库存：
 //   web/data/crafting.json      加工配方（tools/fetch-crafting.ps1 生成）
-//   settings.inventoryJsonPath  home.inventory 导出的 inventory.json
+//   settings.inventoryJsonPath  home.inventory 导出的 data.json（背包在 inventory 字段里）
 (() => {
   "use strict";
 
@@ -12,6 +12,7 @@
     inventory: null,
     settings: null,
     inventoryError: "",
+    inventoryPath: "",
     facility: "all",
     tier: "all",
     query: "",
@@ -74,18 +75,29 @@
   async function loadInventory() {
     const path = state.settings && state.settings.inventoryJsonPath;
     if (!path) {
-      state.inventoryError = "还没有设置库存存档路径，先去「烹饪 → 奇波与科技」里填 home.inventory 的 inventory.json。";
+      state.inventoryError = "还没有选择数据文件。在「我的奇波 → 数据文件」里选一次 data.json，烹饪、加工、仓库都会读它。";
       return null;
     }
     try {
       const raw = await call("InventoryService.ReadInventoryJSON", path);
-      state.inventory = JSON.parse(raw);
+      // 新模组只导出一个 data.json，背包在 inventory 里；旧版 inventory.json 仍是平铺结构。
+      state.inventory = unwrapExport(JSON.parse(raw));
+      state.inventoryPath = path;
       state.inventoryError = "";
     } catch (error) {
-      state.inventoryError = `读库存失败：${error && error.message ? error.message : error}`;
+      state.inventoryError = `读数据文件失败：${error && error.message ? error.message : error}`;
       state.inventory = null;
+      state.inventoryPath = path;
     }
     return state.inventory;
+  }
+
+  // 统一数据文件把背包放在 inventory 字段里，旧文件没有这层包装。
+  function unwrapExport(payload) {
+    if (!payload || typeof payload !== "object") return payload;
+    const inner = payload.inventory;
+    if (inner && typeof inner === "object" && !Array.isArray(inner)) return inner;
+    return payload;
   }
 
   function inventoryRows() {
@@ -497,7 +509,7 @@
       sub.textContent = `读自 ${inv.player_name || "存档"} · 家园 Lv.${inv.home_lv || "?"} · 道具 ${inv.item_count || 0} 条 + 种子仓 ${inv.seed_warehouse_count || 0} 条`;
     }
     const source = $("storage-source");
-    if (source) source.textContent = `来源：home.inventory 导出的 inventory.json（${state.settings.inventoryJsonPath || ""}）`;
+    if (source) source.textContent = `来源：home.inventory 导出的统一数据文件（${state.settings.inventoryJsonPath || ""}）`;
     const pathInput = $("storage-path");
     if (pathInput && document.activeElement !== pathInput) pathInput.value = state.settings.inventoryJsonPath || "";
   }
@@ -535,18 +547,20 @@
         const input = $("storage-path");
         const path = input ? input.value.trim() : "";
         if (!path) return;
-        state.settings = { ...(state.settings || {}), inventoryJsonPath: path };
         try {
-          await call("SettingsService.Save", state.settings);
+          // 统一入口：Go 侧同时更新奇波数据源与库存路径，避免两个设置互相打架。
+          await call("PetLibrary.UsePath", path);
+          state.inventoryError = "";
         } catch (error) {
           state.inventoryError = `路径保存失败：${error && error.message ? error.message : error}`;
         }
+        await loadSettings();
         await loadInventory();
         state.storageRendered = false;
         state.craftRendered = false;
-        await loadSettings();
         renderStorage(true);
         renderCraft(true);
+        window.dispatchEvent(new CustomEvent("kogyoku:data-path", { detail: path }));
       });
     }
   }
@@ -581,6 +595,13 @@
       try {
         await loadSettings();
       } catch {}
+      // 在「我的奇波」换了数据文件后，这里同步换成新文件。
+      if (state.inventoryPath !== state.settings.inventoryJsonPath) {
+        await loadInventory();
+        state.craftRendered = false;
+        state.storageRendered = false;
+        renderCraftChips();
+      }
       if (!$("view-craft").hidden) renderCraft(true);
       if (!$("view-storage").hidden) renderStorage(true);
     }).catch((error) => {

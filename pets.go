@@ -93,6 +93,18 @@ func savePetCacheAsync(path string, modified, size int64, raw []byte) {
 }
 
 func parsePetSnapshot(path string, modified, size int64, raw []byte) (PetSnapshot, error) {
+	// 新版模组只导出一个 data.json，奇波部分在 pets_export 里；
+	// 旧版单独的 pets.json 仍然是平铺结构，这里两种都认。
+	var wrapper struct {
+		Format     string          `json:"format"`
+		PetsExport json.RawMessage `json:"pets_export"`
+	}
+	if err := json.Unmarshal(raw, &wrapper); err != nil {
+		return PetSnapshot{}, fmt.Errorf("不是有效的 JSON：%w", err)
+	}
+	if len(wrapper.PetsExport) > 0 && string(wrapper.PetsExport) != "null" {
+		return parsePetSnapshot(path, modified, size, wrapper.PetsExport)
+	}
 	var payload struct {
 		Schema    int `json:"schema"`
 		TotalPets int `json:"total_pets"`
@@ -210,6 +222,43 @@ func (PetLibrary) Choose(ctx context.Context) (string, error) {
 	chosen := paths[0]
 	if err := writePetConfig(chosen); err != nil {
 		return chosen, fmt.Errorf("已选择，但无法保存路径：%w", err)
+	}
+	// 新模组只导出一个 data.json：奇波、背包、田地都在这份文件里，
+	// 选中后顺手把家园/仓库的库存路径指到同一个文件，避免再选第二次。
+	_ = rememberDataPath(chosen)
+	return chosen, nil
+}
+
+// rememberDataPath 把统一数据文件的路径同时写进设置里的库存路径。
+func rememberDataPath(path string) error {
+	settings, err := (SettingsService{}).Load()
+	if err != nil {
+		return err
+	}
+	if settings.InventoryJSON == path {
+		return nil
+	}
+	settings.InventoryJSON = path
+	return (SettingsService{}).Save(settings)
+}
+
+// UsePath 由仓库页直接指定数据文件，同时更新奇波数据源与库存路径。
+func (PetLibrary) UsePath(path string) (string, error) {
+	chosen := strings.TrimSpace(strings.Trim(path, `"`))
+	if chosen == "" {
+		return "", fmt.Errorf("路径不能为空")
+	}
+	if !strings.EqualFold(filepath.Ext(chosen), ".json") {
+		return "", fmt.Errorf("仅支持 .json 文件")
+	}
+	if _, err := os.Stat(chosen); err != nil {
+		return "", fmt.Errorf("无法访问文件: %w", err)
+	}
+	if err := writePetConfig(chosen); err != nil {
+		return "", fmt.Errorf("无法保存路径：%w", err)
+	}
+	if err := rememberDataPath(chosen); err != nil {
+		return "", fmt.Errorf("已保存，但无法同步库存路径：%w", err)
 	}
 	return chosen, nil
 }

@@ -189,8 +189,8 @@
           <button type="button" class="quiet" id="pets-reset" title="清空搜索、元素、小屋、放生评估、派驻状态与个体筛选">重置</button>
           <button type="button" class="outline" id="pets-detail-toggle" aria-controls="pets-detail" aria-expanded="false" hidden>展开详情</button>
           <span class="pets-data-actions">
-            <button type="button" class="quiet pets-live" id="pets-live" aria-pressed="false" title="每 2 秒检查 pets.json，有变化自动更新"><span class="live-dot" aria-hidden="true"></span>实时</button>
-            <button type="button" class="outline" id="pets-refresh" title="重新读取 pets.json">刷新</button>
+            <button type="button" class="quiet pets-live" id="pets-live" aria-pressed="false" title="每 2 秒检查数据文件，有变化自动更新"><span class="live-dot" aria-hidden="true"></span>实时</button>
+            <button type="button" class="outline" id="pets-refresh" title="重新读取数据文件">刷新</button>
             <button type="button" class="quiet" id="pets-settings-open" aria-haspopup="dialog" title="管理仓库的数据来源、详情卡片和放生规则">仓库选项</button>
           </span>
         </div>
@@ -303,7 +303,7 @@
           <div class="row storage-tools">
             <input class="search-field" id="storage-search" type="search" placeholder="搜索物品名" aria-label="搜索库存物品">
             <span class="push"></span>
-            <input class="search-field path-field" id="storage-path" type="text" placeholder="inventory.json 路径" aria-label="库存存档路径">
+            <input class="search-field path-field" id="storage-path" type="text" placeholder="data.json 路径" aria-label="数据文件路径">
             <button class="btn tiny" type="button" id="storage-path-save">保存并重读</button>
           </div>
         </div>
@@ -346,7 +346,7 @@
           <section class="settings-page" data-settings-page="source" aria-labelledby="settings-page-source" hidden>
             <h3 id="settings-page-source">数据来源</h3>
             <div class="settings-card">
-              <div class="settings-row"><span class="settings-label" title="选择从游戏导出的 pets.json 文件。">数据文件</span><details class="settings-path-menu">
+              <div class="settings-row"><span class="settings-label" title="选择 home.inventory 导出的 data.json：奇波、背包、田地都在这一份里。">数据文件</span><details class="settings-path-menu">
                   <summary id="pets-settings-path" class="settings-path">未选择数据文件</summary>
                   <button type="button" class="settings-action" id="pets-choose">选择文件…</button>
                 </details></div>
