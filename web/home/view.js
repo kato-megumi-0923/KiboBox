@@ -275,7 +275,9 @@
 
   function thumb(path) {
     if (!path) return "";
-    return path.startsWith("http") ? path : `https://promilia.wiki${path}`;
+    // 资料站缺图的料理由 web/data/food 本地补齐，绝对路径直接给浏览器。
+    if (path.startsWith("http") || path.startsWith("/data/") || path.startsWith("./")) return path;
+    return `https://promilia.wiki${path}`;
   }
 
   // 资料站有几道菜（蜂蜜松饼、金麦奶早餐各 5 个星级）压根没导出图标，
