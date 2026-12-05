@@ -509,9 +509,12 @@
       sub.textContent = `读自 ${inv.player_name || "存档"} · 家园 Lv.${inv.home_lv || "?"} · 道具 ${inv.item_count || 0} 条 + 种子仓 ${inv.seed_warehouse_count || 0} 条`;
     }
     const source = $("storage-source");
-    if (source) source.textContent = `来源：home.inventory 导出的统一数据文件（${state.settings.inventoryJsonPath || ""}）`;
-    const pathInput = $("storage-path");
-    if (pathInput && document.activeElement !== pathInput) pathInput.value = state.settings.inventoryJsonPath || "";
+    if (source) source.textContent = `数据文件：${state.settings.inventoryJsonPath || ""}（右上角「设置 → 数据导入」可更换）`;
+    const note = $("storage-path-note");
+    if (note) {
+      const file = (state.settings.inventoryJsonPath || "").split(/[\\/]/).pop();
+      note.textContent = file ? `当前：${file} · 更换在右上角「设置 → 数据导入」` : "数据文件在右上角「设置 → 数据导入」里更换";
+    }
   }
 
   function bindStorage() {
@@ -538,29 +541,6 @@
           state.storageQuery = search.value;
           renderStorage(true);
         }, 120);
-      });
-    }
-    const save = $("storage-path-save");
-    if (save && !save.dataset.bound) {
-      save.dataset.bound = "1";
-      save.addEventListener("click", async () => {
-        const input = $("storage-path");
-        const path = input ? input.value.trim() : "";
-        if (!path) return;
-        try {
-          // 统一入口：Go 侧同时更新奇波数据源与库存路径，避免两个设置互相打架。
-          await call("PetLibrary.UsePath", path);
-          state.inventoryError = "";
-        } catch (error) {
-          state.inventoryError = `路径保存失败：${error && error.message ? error.message : error}`;
-        }
-        await loadSettings();
-        await loadInventory();
-        state.storageRendered = false;
-        state.craftRendered = false;
-        renderStorage(true);
-        renderCraft(true);
-        window.dispatchEvent(new CustomEvent("kogyoku:data-path", { detail: path }));
       });
     }
   }
@@ -614,6 +594,20 @@
       }
     });
   }
+
+  // 设置里换了数据文件后，加工与仓库立即按新文件重算，不用等切页。
+  window.addEventListener("kogyoku:data-path", async () => {
+    try {
+      await load();
+      await loadSettings();
+      await loadInventory();
+      state.craftRendered = false;
+      state.storageRendered = false;
+      renderCraftChips();
+      if (!$("view-craft").hidden) renderCraft(true);
+      if (!$("view-storage").hidden) renderStorage(true);
+    } catch {}
+  });
 
   window.ProductionPage = { ensure, renderCraft: () => renderCraft(true), renderStorage: () => renderStorage(true), state };
 })();

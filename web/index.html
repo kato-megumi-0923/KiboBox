@@ -303,8 +303,7 @@
           <div class="row storage-tools">
             <input class="search-field" id="storage-search" type="search" placeholder="搜索物品名" aria-label="搜索库存物品">
             <span class="push"></span>
-            <input class="search-field path-field" id="storage-path" type="text" placeholder="data.json 路径" aria-label="数据文件路径">
-            <button class="btn tiny" type="button" id="storage-path-save">保存并重读</button>
+            <span class="muted sub" id="storage-path-note">数据文件在右上角「设置 → 数据导入」里更换</span>
           </div>
         </div>
 
@@ -335,7 +334,7 @@
             <input type="search" aria-label="搜索仓库选项" placeholder="搜索仓库选项" autocomplete="off">
           </label>
           <nav class="settings-nav" aria-label="仓库选项分类">
-            <button type="button" data-settings-target="source" aria-pressed="false">数据来源</button>
+
             <button type="button" data-settings-target="detail" aria-pressed="false">详情卡片</button>
             <button type="button" data-settings-target="protection" aria-pressed="false">放生助手</button>
             <button type="button" data-settings-target="boxes" aria-pressed="false">免检小屋</button>
@@ -343,16 +342,6 @@
           </nav>
         </aside>
         <div class="dialog-scroll settings-content">
-          <section class="settings-page" data-settings-page="source" aria-labelledby="settings-page-source" hidden>
-            <h3 id="settings-page-source">数据来源</h3>
-            <div class="settings-card">
-              <div class="settings-row"><span class="settings-label" title="选择 home.inventory 导出的 data.json：奇波、背包、田地都在这一份里。">数据文件</span><details class="settings-path-menu">
-                  <summary id="pets-settings-path" class="settings-path">未选择数据文件</summary>
-                  <button type="button" class="settings-action" id="pets-choose">选择文件…</button>
-                </details></div>
-              <label class="settings-row"><span class="settings-label" title="每 2 秒检查数据文件是否变化。">实时同步</span><input id="pets-settings-live" class="settings-switch" type="checkbox" role="switch"></label>
-            </div>
-          </section>
           <section class="settings-page" data-settings-page="detail" aria-labelledby="settings-page-detail" hidden>
             <h3 id="settings-page-detail">详情卡片</h3>
             <div class="settings-card">
@@ -495,12 +484,26 @@
             <input type="search" aria-label="搜索设置" placeholder="搜索设置" autocomplete="off">
           </label>
           <nav class="settings-nav" aria-label="设置分类">
+            <button type="button" data-settings-target="data" aria-pressed="false">数据导入</button>
             <button type="button" data-settings-target="appearance" aria-pressed="false">外观</button>
             <button type="button" data-settings-target="icon" aria-pressed="false">程序图标</button>
             <button type="button" data-settings-target="about" aria-pressed="false">关于</button>
           </nav>
         </aside>
         <div class="dialog-scroll settings-content">
+          <section class="settings-page" data-settings-page="data" aria-labelledby="settings-page-data" hidden>
+            <h3 id="settings-page-data">数据导入</h3>
+            <div class="settings-card">
+              <div class="settings-row"><span class="settings-label" title="home.inventory 导出的 data.json：奇波、背包、种子仓、田地都在这一份里。">数据文件</span>
+                <div class="row settings-path-inline">
+                  <span class="settings-value" id="app-data-path">未选择数据文件</span>
+                  <button type="button" class="settings-action" id="app-data-choose">选择文件…</button>
+                </div>
+              </div>
+              <label class="settings-row"><span class="settings-label" title="每 2 秒检查数据文件是否变化，有变化自动刷新。">实时同步</span><input id="app-data-live" class="settings-switch" type="checkbox" role="switch"></label>
+            </div>
+            <p class="settings-value data-import-hint">选一次 home.inventory 0.3.0 导出的 data.json 就行：奇波、烹饪、加工、仓库都读这一份，不用再单独导入库存。旧版单份 pets.json 仍能选，但库存要另外指旧的 inventory.json。</p>
+          </section>
           <section class="settings-page" data-settings-page="appearance" aria-labelledby="settings-page-appearance" hidden>
             <h3 id="settings-page-appearance">外观</h3>
             <div class="settings-card">

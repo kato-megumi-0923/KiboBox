@@ -791,6 +791,9 @@ input.settings-switch {
 .settings-path::after { content: "⌄"; flex: none; transition: transform var(--settings-hover); }
 .settings-path-menu[open] .settings-path::after { transform: rotate(180deg); }
 .settings-path-menu .settings-action { margin-top: 6px; }
+.settings-path-inline { display: flex; align-items: center; flex: 1 1 auto; justify-content: flex-end; gap: 10px; min-width: 0; }
+.settings-path-inline .settings-value { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.data-import-hint { margin: 12px 0 0; line-height: 1.7; }
 .settings-summary { display: block; }
 .settings-summary summary { display: list-item; padding-block: 13px; cursor: pointer; }
 .settings-summary p { margin: 2px 0 8px; }

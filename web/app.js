@@ -1994,7 +1994,8 @@ async function restorePets() {
 
 function setPetBusy(busy) {
   byId("pets-refresh").disabled = busy || !petPath;
-  byId("pets-choose").disabled = busy;
+  const choose = byId("app-data-choose");
+  if (choose) choose.disabled = busy;
   byId("view-pets").setAttribute("aria-busy", String(busy));
 }
 
@@ -2016,10 +2017,18 @@ async function choosePets() {
   }
 }
 
+async function chooseDataFile() {
+  await choosePets();
+  renderDataPathLabel();
+  // 通知加工/仓库页换成同一份文件，不用等下一次进入页面。
+  if (petPath) window.dispatchEvent(new CustomEvent("kogyoku:data-path", { detail: petPath }));
+}
+
 function setPetsLive(on, { persist = true } = {}) {
   petsLive = Boolean(on);
   byId("pets-live").setAttribute("aria-pressed", String(petsLive));
-  byId("pets-settings-live").checked = petsLive;
+  const liveBox = byId("app-data-live");
+  if (liveBox) liveBox.checked = petsLive;
   if (persist) {
     try {
       localStorage.setItem(liveKey, petsLive ? "1" : "0");
@@ -2110,7 +2119,7 @@ async function runPetRefresh({ silent = false } = {}) {
     }
     const snapshot = await petCall("Load", petPath);
     applyPetSnapshot(snapshot);
-    renderPetSettingsPath();
+    renderDataPathLabel();
   } catch (error) {
     console.error("无法读取奇波数据", error);
     // 只有加载成功才覆盖；失败时保留手上这份数据，避免仓库页被清空。
@@ -3220,8 +3229,6 @@ function loadPetDetailSections() {
 
 function openPetSettings() {
   const form = byId("pets-settings-form");
-  renderPetSettingsPath();
-  byId("pets-settings-path").parentElement.open = false;
   form.elements.namedItem("detailDefault").value = petDetailDefaultCollapsed ? "collapsed" : "expanded";
   const host = byId("pets-settings-sections");
   host.replaceChildren(...petDetailSectionDefs.map(([key, label]) => {
@@ -3235,10 +3242,20 @@ function openPetSettings() {
   openDialog(dialog);
 }
 
-function renderPetSettingsPath() {
-  const value = byId("pets-settings-path");
-  value.textContent = petPath ? petPath.split(/[\\/]/).slice(-2).join("\\") : "未选择数据文件";
-  value.title = petPath || "选择数据文件";
+function renderDataPathLabel() {
+  const value = byId("app-data-path");
+  if (!value) return;
+  value.textContent = petPath || "未选择数据文件";
+  value.title = petPath || "选择 home.inventory 导出的 data.json";
+}
+
+// 仓库页不会初始化奇波数据，打开设置时直接问 Go 侧要当前路径。
+async function syncDataPathLabel() {
+  try {
+    const stat = await petCall("Current");
+    if (stat?.path) petPath = stat.path;
+  } catch {}
+  renderDataPathLabel();
 }
 
 function fillReleaseSettings(form, config) {
@@ -3867,22 +3884,8 @@ function bindEvents() {
     byId("pets-filter-open").focus();
   });
   byId("pets-live").addEventListener("click", () => setPetsLive(!petsLive));
-  byId("pets-settings-live").addEventListener("change", event => setPetsLive(event.target.checked));
+
   byId("pets-refresh").addEventListener("click", () => refreshPets());
-  byId("pets-choose").addEventListener("click", async () => {
-    const previousBoxes = petBoxes;
-    await choosePets();
-    const path = byId("pets-settings-path");
-    renderPetSettingsPath();
-    path.parentElement.open = false;
-    if (petSettingsDialog.open && previousBoxes !== petBoxes) {
-      const mode = petSettingsForm.dataset.exemptBoxes;
-      const draft = mode === "edited" ? new Map(Array.from(
-        byId("release-exempt-boxes").querySelectorAll("input"), input => [input.value, input.checked])) : new Map();
-      renderReleaseExemptBoxes(mode === "reset" ? defaultReleaseConfig() : loadReleaseConfig(), draft);
-    }
-    if (petSettingsDialog.open && !path.closest("[hidden]")) path.focus();
-  });
   const petSettingsDialog = byId("pets-settings-dialog");
   const petSettingsForm = byId("pets-settings-form");
   bindSettingsNavigation(petSettingsDialog);
@@ -3991,6 +3994,8 @@ function bindEvents() {
   });
   const appSettingsForm = byId("app-settings-form");
   bindSettingsNavigation(byId("app-settings-dialog"));
+  byId("app-data-live").addEventListener("change", event => setPetsLive(event.target.checked));
+  byId("app-data-choose").addEventListener("click", () => chooseDataFile());
   appSettingsForm.addEventListener("submit", event => event.preventDefault());
   appSettingsForm.addEventListener("change", event => {
     const { name, value } = event.target;
@@ -4306,6 +4311,9 @@ function openAppSettings() {
   byId("icon-error").hidden = true;
   const info = window.kiboVersion;
   byId("settings-version").textContent = info?.display ? `小玉工具箱 ${info.display}` : "小玉工具箱";
+  renderDataPathLabel();
+  syncDataPathLabel();
+  byId("app-data-live").checked = petsLive;
   updateSettingsUpdateHint();
   const dialog = byId("app-settings-dialog");
   dialog.dispatchEvent(new Event("settings-open"));
