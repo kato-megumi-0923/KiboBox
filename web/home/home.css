@@ -541,3 +541,6 @@ html[data-theme="dark"] #view-home {
   #view-home .home-hero { flex-direction: column; align-items: flex-start; }
   #view-home .home-hero-hint { text-align: left; }
 }
+
+#view-home .job-where { gap: 6px; align-items: baseline; }
+#view-home .job-where .sub { font-size: 11px; }

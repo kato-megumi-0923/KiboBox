@@ -469,19 +469,18 @@
       const names = { ...LABOR_NAMES, ...(data.labor_names || {}) };
       const builds = data.build_names || {};
       const stationed = new Set((data.home_hub_pet_guids || []).map(String));
-      // 位置字段的可靠度不一样：正在劳作的奇波带得出建筑，牧场有区块，
-      // 其余只有小屋格位 —— 存档没导出多格建筑的入驻明细（建筑侧占用 57 格，逐只字段只覆盖 12 只），
-      // 所以小屋里的一律写成「小屋N号」，不冒认入驻建筑。
-      const petPlace = (pet) => {
+      // 派工状态按存档口径：牧场区块 > 家园工位（建筑名，无建筑就是空位）> 未派工。
+      // 小屋只是仓储格位，按设计稿的写法放在次要位置，不再当作「入驻建筑」。
+      const petStatus = (pet) => {
+        const box = String(pet.box_name || "").trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
         if (Number(pet.ranch_block_id) > 0) {
           const role = { harvest: "牧场采集", product: "牧场产出" }[pet.ranch_role] || "牧场";
-          return { text: `${role} ${pet.ranch_block_id} 区`, unknown: false };
+          return { label: `${role} ${pet.ranch_block_id} 区`, duty: true, box };
         }
-        const build = builds[String(pet.work_build_id)] || "";
-        if (build) return { text: build, unknown: false };
-        if (pet.in_home_hub === true || stationed.has(String(pet.guid))) return { text: "家园 · 待派", unknown: false };
-        const box = String(pet.box_name || "").trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
-        return { text: box || "位置未知", unknown: true };
+        if (pet.in_home_hub === true || stationed.has(String(pet.guid))) {
+          return { label: builds[String(pet.work_build_id)] || "家园空位", duty: true, box };
+        }
+        return { label: "未派工", duty: false, box };
       };
       const laborId = $("home-jobs-labor").value;
       const laborOf = (pet) => {
@@ -505,12 +504,14 @@
       for (const row of rows) {
         const card = document.createElement("article");
         card.className = "job-card";
-        const onDuty = row.pet.in_home_hub === true || stationed.has(String(row.pet.guid));
-        const place = petPlace(row.pet);
+        const status = petStatus(row.pet);
         card.innerHTML = `
-          <div class="dish-name">${row.pet.name}${onDuty ? ' <span class="pill pill-market">在岗</span>' : ""}</div>
+          <div class="dish-name">${row.pet.name}</div>
           <div class="sub">${names[laborId] || "工种"} ${row.grade} · Lv.${row.pet.lv || "-"}</div>
-          <span class="pill"${place.unknown ? ' title="存档这次只导出了小屋格位，没有这只的入驻建筑记录"' : ""}>${place.text}</span>`;
+          <div class="row job-where">
+            <span class="pill ${status.duty ? "pill-market" : ""}">${status.label}</span>
+            ${status.box ? `<span class="sub">${status.box}</span>` : ""}
+          </div>`;
         grid.appendChild(card);
       }
       $("home-jobs-empty").hidden = rows.length > 0;
