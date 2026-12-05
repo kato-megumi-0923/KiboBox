@@ -807,6 +807,7 @@ input.settings-switch {
 .settings-summary { display: block; }
 .settings-summary summary { display: list-item; padding-block: 13px; cursor: pointer; }
 .settings-summary p { margin: 2px 0 8px; }
+.settings-summary-body { overflow: hidden; }
 .settings-icon-card { padding: 12px; }
 .settings-icon-actions { display: flex; justify-content: flex-end; }
 .settings-icon-card .icon-options { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

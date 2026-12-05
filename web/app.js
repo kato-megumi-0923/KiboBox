@@ -1075,6 +1075,65 @@ function renderTable(found, spec) {
 let filterMoreButton = null;
 let filterMoreAnimations = [];
 
+function motionAllowed() {
+  return !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+// 苹果式错峰入场：后面的项延迟递增，但封顶，长列表也不会等到天荒地老。
+function staggerIn(nodes, { duration = 200, delay = 18, distance = 6, maxDelay = 160 } = {}) {
+  if (!motionAllowed()) return [];
+  return [...nodes].map((node, index) => {
+    for (const animation of node.getAnimations()) animation.cancel();
+    return node.animate(
+      [{ opacity: 0, transform: `translateY(-${distance}px)` }, { opacity: 1, transform: "none" }],
+      { duration, delay: Math.min(index * delay, maxDelay), easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" },
+    );
+  });
+}
+
+// 设置里的长说明：原生 details 是瞬间撑开，这里补上高度+淡入，收起时先播完再真正关闭。
+function bindSummaryDisclosure(details) {
+  const summary = details.querySelector(":scope > summary");
+  const body = details.querySelector(".settings-summary-body");
+  if (!summary || !body) return;
+  let closing = false;
+  summary.addEventListener("click", event => {
+    if (!motionAllowed() || closing) return;
+    if (!details.open) {
+      body.style.overflow = "hidden";
+      body.style.height = "0px";
+      return;
+    }
+    event.preventDefault();
+    closing = true;
+    const viaKeyboard = event.detail === 0;
+    const from = body.getBoundingClientRect().height;
+    body.style.overflow = "hidden";
+    const leave = body.animate(
+      [{ height: `${from}px`, opacity: 1 }, { height: "0px", opacity: 0 }],
+      { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" },
+    );
+    leave.onfinish = () => {
+      details.open = false;
+      body.style.cssText = "";
+      closing = false;
+      if (viaKeyboard) summary.focus({ preventScroll: true });
+    };
+  });
+  details.addEventListener("toggle", () => {
+    if (!details.open || !motionAllowed()) return;
+    body.style.height = "";
+    body.style.opacity = "";
+    const to = body.getBoundingClientRect().height;
+    body.style.overflow = "hidden";
+    const enter = body.animate(
+      [{ height: "0px", opacity: 0 }, { height: `${to}px`, opacity: 1 }],
+      { duration: 280, easing: "cubic-bezier(.22,1,.36,1)" },
+    );
+    enter.onfinish = () => { body.style.cssText = ""; };
+  });
+}
+
 function filterMoreToggle() {
   if (filterMoreButton) return filterMoreButton;
   const button = el("button", {
@@ -1112,7 +1171,7 @@ function toggleMoreFilters() {
   showMore = !showMore;
   renderFilters();
   filterMoreButton?.focus({ preventScroll: true });
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!motionAllowed()) return;
 
   for (const item of leaving) {
     item.node.classList.add("filter-ghost");
@@ -1159,15 +1218,9 @@ function toggleMoreFilters() {
     );
     filterMoreAnimations.push(move);
   }
-  let order = 0;
-  for (const item of box.querySelectorAll("[data-filter][data-extra='1']")) {
-    if (before.has(item.dataset.filter)) continue;
-    const enter = item.animate(
-      [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
-      { duration: 200, delay: order++ * 18, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" },
-    );
-    filterMoreAnimations.push(enter);
-  }
+  const entering = [...box.querySelectorAll("[data-filter][data-extra='1']")]
+    .filter(item => !before.has(item.dataset.filter));
+  filterMoreAnimations.push(...staggerIn(entering, { duration: 200, delay: 18, distance: 6, maxDelay: 160 }));
 }
 
 function renderFilters() {
@@ -3880,6 +3933,15 @@ function bindEvents() {
     const menu = document.querySelector('details[name="app-dropdown"][open]');
     if (menu && !menu.contains(event.target)) menu.open = false;
   });
+  for (const details of document.querySelectorAll(".settings-summary")) bindSummaryDisclosure(details);
+  document.addEventListener("toggle", event => {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement) || !details.open || !motionAllowed()) return;
+    const panel = details.querySelector(":scope > .pets-multi-options, :scope > .multi-options");
+    if (!panel) return;
+    const items = [...panel.children].filter(node => !node.hidden);
+    staggerIn(items, { duration: 160, delay: 10, distance: 5, maxDelay: 90 });
+  }, true);
   window.addEventListener("resize", () => {
     const menu = document.querySelector('details[name="app-dropdown"][open]');
     if (menu) positionDropdown(menu, menu.querySelector("summary"));
