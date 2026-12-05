@@ -39,6 +39,18 @@ html[data-theme="dark"] #view-home {
 
 #view-home .home-page { display: flex; flex-direction: column; gap: 16px; }
 
+/* 收益页选中料理时，正文和详情卡片并排；详情是页面内的一列，不盖在内容上。 */
+#view-home .home-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+#view-home .home-split[data-detail="open"] {
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 34vw, 420px);
+}
+
 /* 换子页时内容横向滑入 + 淡入，方向和「我的奇波」的一级页切换一致；
    位移交给 view.js 的 enterPane() 用 Web Animations 驱动，这里只留布局。 */
 #view-home .pane:not([hidden]) {
@@ -332,6 +344,8 @@ html[data-theme="dark"] #view-home {
 #view-home .data-table tbody tr:last-child td { border-bottom: 0; }
 #view-home .data-table tbody tr { cursor: pointer; }
 #view-home .data-table tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+#view-home .data-table tbody tr[data-active="true"] td { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
+#view-home .data-table tbody tr[data-active="true"] .dish-name { color: var(--accent); }
 
 #view-home .dish-cell { display: flex; align-items: center; gap: 10px; min-width: 210px; }
 #view-home .dish-thumb {
@@ -495,6 +509,29 @@ html[data-theme="dark"] #view-home {
   border-radius: var(--radius-card) 0 0 var(--radius-card);
 }
 
+/* 料理详情卡片：跟着页面排在正文右侧，滚动时贴顶 */
+#view-home .dish-panel {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 96px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+#view-home .dish-panel[hidden] { display: none; }
+#view-home .dish-panel .dialog-top { padding: 12px 16px; }
+#view-home .dish-panel .dialog-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 14px 16px 18px;
+  gap: 12px;
+}
+
 #view-home dialog::backdrop { background: #10101455; }
 
 #view-home .dialog-top {
@@ -592,6 +629,12 @@ html[data-theme="dark"] #view-home {
   #view-home .metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #view-home .metric { padding: 12px 14px; }
   #view-home .columns { grid-template-columns: 1fr; }
+}
+
+/* 窄到放不下并排时，详情卡片落到表格下面，仍然是页面里的卡片 */
+@media (max-width: 900px) {
+  #view-home .home-split[data-detail="open"] { grid-template-columns: minmax(0, 1fr); }
+  #view-home .dish-panel { position: static; max-height: none; }
 }
 
 @media (max-width: 760px) {

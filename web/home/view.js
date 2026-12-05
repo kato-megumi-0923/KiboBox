@@ -53,6 +53,8 @@
   function switchTab(next) {
     const previous = tab;
     tab = next;
+    // 料理详情只属于收益页，切走就收起。
+    if (next !== "income") closeRecipe();
     for (const button of $("home-tabs").querySelectorAll("[data-tab]")) {
       button.setAttribute("aria-selected", String(button.dataset.tab === tab));
     }
@@ -233,6 +235,7 @@
       const tr = document.createElement("tr");
       tr.tabIndex = 0;
       tr.dataset.id = food.id;
+      tr.dataset.active = String(!!currentDish && currentDish.id === food.id);
       const market = food.marketMult > 1
         ? `<span class="pill pill-market">${food.matchedTag ? `${food.matchedTag} ` : ""}行情 ×${food.marketMult}</span>`
         : "";
@@ -338,13 +341,35 @@
 
   function openRecipe(food, crafts = 10) {
     currentDish = food;
-    const dialog = $("home-recipe");
+    const panel = $("home-recipe");
     $("home-recipe-title").textContent = food.name;
     renderRecipeHero(food);
     $("home-recipe-crafts").value = crafts;
     $("home-recipe-deduct").checked = true;
     renderRecipeRows();
-    if (!dialog.open) dialog.showModal();
+    if (panel.querySelector(".dialog-content")) panel.querySelector(".dialog-content").scrollTop = 0;
+    if (panel.hidden) {
+      // 和「我的奇波」一致：详情是页面里的右侧卡片，不是盖在页面上的弹层。
+      panel.hidden = false;
+      $("home-split").dataset.detail = "open";
+      enterPane(panel, 1);
+    }
+    markActiveDish();
+  }
+
+  function closeRecipe() {
+    const panel = $("home-recipe");
+    if (panel.hidden) return;
+    panel.hidden = true;
+    delete $("home-split").dataset.detail;
+    currentDish = null;
+    markActiveDish();
+  }
+
+  function markActiveDish() {
+    for (const row of document.querySelectorAll("#home-food-rows tr")) {
+      row.dataset.active = String(!!currentDish && row.dataset.id === String(currentDish.id));
+    }
   }
 
   function renderRecipeRows() {
@@ -633,11 +658,15 @@
 
     $("home-recipe-crafts").addEventListener("input", renderRecipeRows);
     $("home-recipe-deduct").addEventListener("change", renderRecipeRows);
-    for (const dialog of [$("home-recipe"), $("home-production")]) {
-      dialog.addEventListener("click", (event) => {
-        if (event.target.closest("[data-close]")) dialog.close();
-      });
-    }
+    $("home-recipe").addEventListener("click", (event) => {
+      if (event.target.closest("[data-close]")) closeRecipe();
+    });
+    $("home-production").addEventListener("click", (event) => {
+      if (event.target.closest("[data-close]")) $("home-production").close();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !$("home-recipe").hidden) closeRecipe();
+    });
   }
 
   async function syncMarket() {

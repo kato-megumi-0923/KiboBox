@@ -50,6 +50,7 @@
       </div>
     </div>
 
+    <div class="home-split" id="home-split">
     <div class="table-wrap">
       <table class="data-table" id="home-food-table">
         <thead>
@@ -66,6 +67,55 @@
         <tbody id="home-food-rows"></tbody>
       </table>
       <p class="notice" id="home-food-empty" hidden>没有匹配的料理，换个关键词或筛选条件。</p>
+    </div>
+
+  <aside id="home-recipe" class="dish-panel" aria-labelledby="home-recipe-title" hidden>
+  <header class="dialog-top">
+    <p class="sub">料理详情</p>
+    <button class="btn icon" type="button" data-close aria-label="关闭">×</button>
+  </header>
+  <div class="dialog-content">
+    <!-- 版式照「我的奇波」的奇波详情：主图横幅 + 关键标签 + 分节信息 -->
+    <header class="dish-hero">
+      <div class="dish-hero-copy">
+        <span class="number" id="home-recipe-number"></span>
+        <h2 id="home-recipe-title"></h2>
+        <p class="muted" id="home-recipe-meta"></p>
+        <div class="dish-tags" id="home-recipe-tags"></div>
+      </div>
+      <span class="dish-hero-art" id="home-recipe-art"></span>
+    </header>
+    <div class="dish-flags" id="home-recipe-flags"></div>
+    <section class="dish-section">
+      <h4>烹制参数</h4>
+      <dl class="dish-info" id="home-recipe-info"></dl>
+    </section>
+    <section class="dish-section">
+      <h4>制作份数</h4>
+      <div class="params">
+        <label class="field" for="home-recipe-crafts">份数 <input id="home-recipe-crafts" type="number" min="1" max="999" step="1"></label>
+        <label class="check"><input type="checkbox" id="home-recipe-deduct"> 抵扣库存</label>
+        <span class="sub push" id="home-recipe-note"></span>
+      </div>
+    </section>
+    <section class="dish-section">
+      <h4>配方材料</h4>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>材料</th><th class="num">需要</th><th class="num">库存</th><th class="num">还缺</th></tr></thead>
+          <tbody id="home-recipe-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="dish-section">
+      <h4>缺料的底层来源</h4>
+      <div class="table-wrap">
+        <table class="data-table"><thead><tr><th>材料</th><th>类型</th><th class="num">还缺</th></tr></thead><tbody id="home-recipe-shortage"></tbody></table>
+      </div>
+      <p class="notice" id="home-recipe-hint" hidden>库存够做，没有缺料。</p>
+    </section>
+  </div>
+  </aside>
     </div>
     <p class="sub next-section">售价按当前行情计算；全田估算取榜首料理满负荷，未扣种子成本，也未计加工瓶颈。</p>
   </section>
@@ -170,54 +220,6 @@
     <p class="notice" id="home-inv-empty" hidden>库存是空的。可以导入背包截图或 inventory.json。</p>
   </section>
 </div>
-
-<dialog id="home-recipe" class="drawer" aria-labelledby="home-recipe-title">
-  <header class="dialog-top">
-    <p class="sub">料理详情</p>
-    <button class="btn icon" type="button" data-close aria-label="关闭">×</button>
-  </header>
-  <div class="dialog-content">
-    <!-- 版式照「我的奇波」的奇波详情：主图横幅 + 关键标签 + 分节信息 -->
-    <header class="dish-hero">
-      <div class="dish-hero-copy">
-        <span class="number" id="home-recipe-number"></span>
-        <h2 id="home-recipe-title"></h2>
-        <p class="muted" id="home-recipe-meta"></p>
-        <div class="dish-tags" id="home-recipe-tags"></div>
-      </div>
-      <span class="dish-hero-art" id="home-recipe-art"></span>
-    </header>
-    <div class="dish-flags" id="home-recipe-flags"></div>
-    <section class="dish-section">
-      <h4>烹制参数</h4>
-      <dl class="dish-info" id="home-recipe-info"></dl>
-    </section>
-    <section class="dish-section">
-      <h4>制作份数</h4>
-      <div class="params">
-        <label class="field" for="home-recipe-crafts">份数 <input id="home-recipe-crafts" type="number" min="1" max="999" step="1"></label>
-        <label class="check"><input type="checkbox" id="home-recipe-deduct"> 抵扣库存</label>
-        <span class="sub push" id="home-recipe-note"></span>
-      </div>
-    </section>
-    <section class="dish-section">
-      <h4>配方材料</h4>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead><tr><th>材料</th><th class="num">需要</th><th class="num">库存</th><th class="num">还缺</th></tr></thead>
-          <tbody id="home-recipe-rows"></tbody>
-        </table>
-      </div>
-    </section>
-    <section class="dish-section">
-      <h4>缺料的底层来源</h4>
-      <div class="table-wrap">
-        <table class="data-table"><thead><tr><th>材料</th><th>类型</th><th class="num">还缺</th></tr></thead><tbody id="home-recipe-shortage"></tbody></table>
-      </div>
-      <p class="notice" id="home-recipe-hint" hidden>库存够做，没有缺料。</p>
-    </section>
-  </div>
-</dialog>
 
 <dialog id="home-production" aria-labelledby="home-production-title">
   <header class="dialog-top"><h2 id="home-production-title">奇波与科技</h2><button class="btn icon" type="button" data-close aria-label="关闭">×</button></header>
