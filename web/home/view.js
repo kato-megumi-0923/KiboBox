@@ -467,7 +467,21 @@
       const data = (snapshot && (snapshot.data || snapshot.Data)) || snapshot || {};
       const pets = data.pets || [];
       const names = { ...LABOR_NAMES, ...(data.labor_names || {}) };
+      const builds = data.build_names || {};
       const stationed = new Set((data.home_hub_pet_guids || []).map(String));
+      // 快照里每只奇波都带位置字段：劳作建筑、牧场区块、所在小屋。仓库只是「没在任何位置」的兜底，
+      // 不能像之前那样把不在一级家园工位上的都算成仓库。
+      const petPlace = (pet) => {
+        if (Number(pet.ranch_block_id) > 0) {
+          const role = { harvest: "牧场采集", product: "牧场产出" }[pet.ranch_role] || "牧场";
+          return `${role} ${pet.ranch_block_id} 区`;
+        }
+        const build = builds[String(pet.work_build_id)] || "";
+        if (build) return build;
+        if (pet.in_home_hub === true || stationed.has(String(pet.guid))) return "家园 · 待派";
+        const box = String(pet.box_name || "").trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
+        return box || "未归位";
+      };
       const laborId = $("home-jobs-labor").value;
       const laborOf = (pet) => {
         const info = pet.labor_info;
@@ -475,28 +489,32 @@
         const list = Array.isArray(info) ? info : [info];
         return list.find((entry) => String(entry.laborId) === laborId) || null;
       };
-      const rows = pets
+      const all = pets
         .map((pet) => {
           const info = laborOf(pet);
           return info ? { pet, grade: Number(info.laborGrade) || 0 } : null;
         })
         .filter(Boolean)
-        .sort((a, b) => b.grade - a.grade)
-        .slice(0, 18);
+        .sort((a, b) => b.grade - a.grade
+          || Number(b.pet.grade || 0) - Number(a.pet.grade || 0)
+          || Number(a.pet.box_index || 0) - Number(b.pet.box_index || 0)
+          || Number(a.pet.box_slot || 0) - Number(b.pet.box_slot || 0));
+      const rows = all.slice(0, 18);
       grid.replaceChildren();
       for (const row of rows) {
         const card = document.createElement("article");
         card.className = "job-card";
-        const onDuty = stationed.has(String(row.pet.guid));
+        const onDuty = row.pet.in_home_hub === true || stationed.has(String(row.pet.guid));
         card.innerHTML = `
-          <div class="dish-name">${row.pet.name}</div>
+          <div class="dish-name">${row.pet.name}${onDuty ? ' <span class="pill pill-market">在岗</span>' : ""}</div>
           <div class="sub">${names[laborId] || "工种"} ${row.grade} · Lv.${row.pet.lv || "-"}</div>
-          <span class="pill ${onDuty ? "pill-market" : ""}">${onDuty ? "家园在岗" : "仓库"}</span>`;
+          <span class="pill">${petPlace(row.pet)}</span>`;
         grid.appendChild(card);
       }
       $("home-jobs-empty").hidden = rows.length > 0;
       if (!rows.length) $("home-jobs-empty").textContent = `没有${names[laborId] || "该工种"}的奇波`;
-      $("home-jobs-summary").textContent = `${names[laborId] || "工种"}评分前 ${rows.length} 名 · 共 ${pets.length} 只`;
+      const dutyCount = all.filter((row) => row.pet.in_home_hub === true || stationed.has(String(row.pet.guid))).length;
+      $("home-jobs-summary").textContent = `${names[laborId] || "工种"}候选 ${all.length} 只 · 前 ${rows.length} 名 · 该工种在岗 ${dutyCount} 只 · 家园工位 ${Number(data.home_stationed_count) || 0}/${Number(data.home_stationed_limit) || 0}`;
       jobsLoaded = true;
     } catch (error) {
       grid.replaceChildren();
