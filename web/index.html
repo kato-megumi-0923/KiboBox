@@ -6,6 +6,7 @@
   <meta id="window-theme-color" name="theme-color" content="#f4f4f6">
   <title>小玉工具箱</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./mine/mine.css">
   <script>
     // 在首屏绘制前定好主题，避免深色模式下闪一下白底。
     try {
@@ -223,7 +224,96 @@
       <p class="counter-note muted">其余组合 ×1.00 · 光暗互打时，双方伤害均为 ×1.33</p>
     </section>
     <section id="view-home" class="home-view" aria-labelledby="home-title" hidden></section>
-    <section id="view-mine" class="mine-view" aria-labelledby="mine-title" hidden></section>
+    <section id="view-mine" class="mine-view" aria-labelledby="mine-title" hidden>
+<div class="home-page mine-page">
+  <header class="home-hero">
+    <div>
+      <h1 id="mine-title">矿场与星结卡</h1>
+      <p class="muted">静态排版完成，产出公式与商店档位尚未接入</p>
+    </div>
+    <p class="muted home-hero-hint">这一页只做结构展示：所有速率、成本与档位均留空，等真实数据源接入后再填。</p>
+  </header>
+
+  <p class="mine-notice">
+    设计稿里的矿场速率、21 个商店档位与星结卡配方都是演示数值，这里一律不写死：
+    接入 <code>mine_data.json</code> 之前，指标与表格保持「—」。
+  </p>
+
+  <div class="metrics">
+    <div class="metric"><span class="sub">星结之辉</span><b>—</b><span class="sub">等每小时产量接入</span></div>
+    <div class="metric"><span class="sub">尘石</span><b>—</b><span class="sub">风铜 + 闪锡合计</span></div>
+    <div class="metric"><span class="sub">无瑕卡材料产能上限</span><b>—</b><span class="sub">按辉供给连续 24 小时</span></div>
+    <div class="metric"><span class="sub">当前星识</span><b>—<span class="unit">级</span></b><span class="sub">用于判断商店档位解锁</span></div>
+  </div>
+
+  <section class="next-section">
+    <div class="section-head">
+      <div>
+        <h2>矿场产出</h2>
+        <p class="sub">三处矿场各自在岗一只奇波，产出速率随采矿评分变化。</p>
+      </div>
+      <span class="chip">只读展示</span>
+    </div>
+    <div class="mine-grid">
+      <article class="panel">
+        <div class="row"><h3>星辉矿场</h3><span class="pill">在岗</span></div>
+        <span class="sub">在岗奇波待接入</span>
+        <p class="rate">— <span class="unit">星结之辉 / 时</span></p>
+      </article>
+      <article class="panel">
+        <div class="row"><h3>风铜矿场</h3><span class="pill">在岗</span></div>
+        <span class="sub">在岗奇波待接入</span>
+        <p class="rate">— <span class="unit">尘石 / 时</span></p>
+      </article>
+      <article class="panel">
+        <div class="row"><h3>闪锡矿场</h3><span class="pill">在岗</span></div>
+        <span class="sub">在岗奇波待接入</span>
+        <p class="rate">— <span class="unit">尘石 / 时</span></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="next-section">
+    <div class="section-head">
+      <div>
+        <h2>星结卡买制对比</h2>
+        <p class="sub">先判星识等级与售罄，再按折算总成本比较；原价档单独标注不建议。</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">卡片 / 档位</th>
+            <th scope="col" class="num">需辉</th>
+            <th scope="col" class="num">等矿</th>
+            <th scope="col" class="num">花币</th>
+            <th scope="col" class="num">材料折价</th>
+            <th scope="col" class="num">折算总成本</th>
+            <th scope="col" class="num">商店价</th>
+            <th scope="col">可买状态与建议</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="8" class="notice">档位数据未接入：需要商店档位表（价格、限额、售罄）与星结卡配方，接入后再按「花币 + 材料折价 + 加工折价 + 等矿折价」排序。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="mine-details">
+      <summary>查看自制成本口径</summary>
+      <ul class="note-list">
+        <li>等矿时间 = 所需星结之辉 ÷ 当前每小时产量，按现有辉库存为 0 计算。</li>
+        <li>花币只含种子支出；尘石、布、锭按交易站卖价单列为材料折价。</li>
+        <li>折算总成本 = 花币 + 材料折价 + 加工折价 + 被动等矿折价。</li>
+        <li>同一卡片的不同商店档位各有独立限额，同款自制共用一个配方。</li>
+        <li>幻彩的星结卡暂无家园配方，标为待核，不参与成本比较。</li>
+      </ul>
+    </details>
+  </section>
+</div>
+    </section>
   </main>
   <dialog id="pets-settings-dialog" class="compact-dialog settings-dialog" aria-labelledby="pets-settings-title">
     <form id="pets-settings-form" method="dialog">
