@@ -69,10 +69,10 @@
   }
 
   // 分段导航的选中块滑动，和「我的奇波」的 tab-indicator 用同一套位移与缓动。
-  function syncSegIndicator(instant = false) {
-    const nav = $("home-tabs");
+  // 一级导航和页面里的二级分组共用这一份，避免每加一个分组就少一段动效。
+  function syncSegIndicator(instant = false, nav = $("home-tabs"), selector = '[data-tab][aria-selected="true"]') {
     if (!nav) return;
-    const active = nav.querySelector('[data-tab][aria-selected="true"]');
+    const active = nav.querySelector(selector);
     if (!active || !active.offsetWidth) return;
     let indicator = nav.querySelector(".seg-indicator");
     if (!indicator) {
@@ -454,6 +454,7 @@
   const LABOR_NAMES = { "1": "燃火", "2": "手工", "3": "伐木", "4": "元素", "5": "耕作", "6": "浇水", "7": "采矿", "9": "照料", "11": "锻造" };
   let jobsRows = null;
   let jobsMeta = null;
+  let jobsModeReady = false;
 
   function paintJobs() {
     const body = $("home-jobs-body");
@@ -481,6 +482,9 @@
     $("home-jobs-summary").textContent = mode === "ranch"
       ? `牧场 ${ranch} 只 · 按区块排列`
       : `劳作 ${hub} 只 · 家园工位 ${jobsMeta.used}/${jobsMeta.limit}`;
+    // 首次进页把选中块直接摆到位，之后走 240ms 滑动。
+    syncSegIndicator(!jobsModeReady, $("home-jobs-mode"), '[data-jobmode][aria-selected="true"]');
+    jobsModeReady = true;
   }
 
   async function renderJobs(force = false) {
@@ -626,10 +630,15 @@
     $("home-jobs-mode").addEventListener("click", (event) => {
       const button = event.target.closest("[data-jobmode]");
       if (!button) return;
+      const modeSelector = '[data-jobmode][aria-selected="true"]';
+      const previousMode = $("home-jobs-mode").querySelector(modeSelector)?.dataset.jobmode || "home";
+      if (previousMode === button.dataset.jobmode) return;
       for (const tab of $("home-jobs-mode").querySelectorAll("[data-jobmode]")) {
         tab.setAttribute("aria-selected", String(tab === button));
       }
+      syncSegIndicator(false, $("home-jobs-mode"), modeSelector);
       paintJobs();
+      enterPane($("home-jobs-table-wrap"), button.dataset.jobmode === "ranch" ? 1 : -1);
     });
     for (const id of ["home-plan-stock", "home-plan-shop-seeds", "home-plan-aux", "home-plan-boosted"]) {
       $(id).addEventListener("change", () => renderPlan(true));
