@@ -1072,13 +1072,114 @@ function renderTable(found, spec) {
   ])]);
 }
 
+let filterMoreButton = null;
+let filterMoreAnimations = [];
+
+function filterMoreToggle() {
+  if (filterMoreButton) return filterMoreButton;
+  const button = el("button", {
+    type: "button", cls: "quiet filter-more", id: "filter-more", "aria-expanded": "false",
+  }, [
+    el("span", { cls: "filter-more-text" }, [
+      el("span", { text: "更多筛选" }),
+      el("span", { text: "收起筛选" }),
+    ]),
+    el("span", { cls: "filter-more-chev", "aria-hidden": "true" }),
+  ]);
+  button.addEventListener("click", toggleMoreFilters);
+  filterMoreButton = button;
+  return button;
+}
+
+function toggleMoreFilters() {
+  const box = byId("filter-items");
+  for (const animation of filterMoreAnimations) animation.cancel();
+  filterMoreAnimations = [];
+  box.querySelectorAll(".filter-ghost").forEach(node => node.remove());
+  box.style.overflow = "";
+  const boxTop = box.getBoundingClientRect().top;
+  const fromHeight = box.getBoundingClientRect().height;
+  const before = new Map();
+  for (const item of box.querySelectorAll("[data-filter]")) before.set(item.dataset.filter, item.getBoundingClientRect());
+  if (filterMoreButton) before.set("__more", filterMoreButton.getBoundingClientRect());
+  // 收起时先记住要淡出的第二行，等重排后贴在原位做退场，避免它们凭空消失。
+  const leaving = showMore ? [...box.querySelectorAll("[data-extra='1']")]
+    .filter(item => !selected.has(item.dataset.filter))
+    .map(item => {
+    const rect = item.getBoundingClientRect();
+    return { node: item.cloneNode(true), left: rect.left - box.getBoundingClientRect().left, top: rect.top - boxTop, width: rect.width, height: rect.height };
+  }) : [];
+  showMore = !showMore;
+  renderFilters();
+  filterMoreButton?.focus({ preventScroll: true });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  for (const item of leaving) {
+    item.node.classList.add("filter-ghost");
+    item.node.removeAttribute("data-filter");
+    item.node.removeAttribute("data-extra");
+    item.node.removeAttribute("id");
+    item.node.style.cssText = `left:${item.left}px;top:${item.top}px;width:${item.width}px;height:${item.height}px`;
+    box.append(item.node);
+    const fade = item.node.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 150, easing: "ease-out", fill: "forwards",
+    });
+    fade.onfinish = () => item.node.remove();
+    filterMoreAnimations.push(fade);
+  }
+
+  const boxRect = box.getBoundingClientRect();
+  const overflow = box.style.overflow;
+  box.style.overflow = "hidden";
+  const grow = box.animate(
+    [{ height: `${fromHeight}px` }, { height: `${boxRect.height}px` }],
+    { duration: showMore ? 300 : 220, easing: "cubic-bezier(.22,1,.36,1)" },
+  );
+  grow.onfinish = () => {
+    box.style.overflow = overflow;
+    grow.cancel();
+  };
+  grow.oncancel = () => {
+    box.style.overflow = overflow;
+  };
+  filterMoreAnimations.push(grow);
+
+  // 老按钮从旧位置滑到新位置（FLIP），新筛选项错峰淡入。
+  for (const item of [...box.querySelectorAll("[data-filter]"), filterMoreButton]) {
+    if (!item) continue;
+    const old = before.get(item === filterMoreButton ? "__more" : item.dataset.filter);
+    if (!old) continue;
+    const now = item.getBoundingClientRect();
+    const dx = old.left - now.left;
+    const dy = old.top - now.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    const move = item.animate(
+      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+      { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" },
+    );
+    filterMoreAnimations.push(move);
+  }
+  let order = 0;
+  for (const item of box.querySelectorAll("[data-filter][data-extra='1']")) {
+    if (before.has(item.dataset.filter)) continue;
+    const enter = item.animate(
+      [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
+      { duration: 200, delay: order++ * 18, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" },
+    );
+    filterMoreAnimations.push(enter);
+  }
+}
+
 function renderFilters() {
   const visible = layout.filter(item => item.visible).map(item => item.name);
   const extras = visible.slice(7);
   const buttons = visible.filter((name, index) => index < 7 || showMore || selected.has(name)).map(name => {
     const selection = selected.get(name);
     const values = selection ? [...selection.values].join("、") : "";
-    const button = el("button", { type: "button", cls: "filter", "aria-pressed": Boolean(selection) }, [
+    const button = el("button", {
+      type: "button", cls: "filter", "aria-pressed": Boolean(selection), "data-filter": name,
+      ...(visible.indexOf(name) >= 7 ? { "data-extra": "1" } : {}),
+    }, [
       el("span", { text: name }),
       ...(selection ? [el("span", { cls: "filter-values", text: values })] : []),
     ]);
@@ -1087,15 +1188,11 @@ function renderFilters() {
     return button;
   });
   if (extras.length) {
-    const toggle = el("button", {
-      type: "button", cls: "quiet", text: showMore ? "收起筛选" : "更多筛选",
-      "aria-expanded": showMore,
-    });
-    toggle.addEventListener("click", () => {
-      showMore = !showMore;
-      renderFilters();
-      byId("filter-items").querySelector("[aria-expanded]")?.focus();
-    });
+    const toggle = filterMoreToggle();
+    toggle.setAttribute("aria-expanded", String(showMore));
+    const labels = toggle.querySelectorAll(".filter-more-text > span");
+    labels[0].setAttribute("aria-hidden", String(showMore));
+    labels[1].setAttribute("aria-hidden", String(!showMore));
     buttons.push(toggle);
   }
   if (!visible.length) buttons.push(el("span", { text: "在「配置筛选」中选择显示的项目。" }));
