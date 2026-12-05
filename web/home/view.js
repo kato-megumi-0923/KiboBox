@@ -34,7 +34,37 @@
     for (const pane of document.querySelectorAll("#view-home [data-pane]")) {
       pane.hidden = pane.dataset.pane !== tab;
     }
+    syncSegIndicator();
     renderTab();
+  }
+
+  // 分段导航的选中块滑动，和「我的奇波」的 tab-indicator 用同一套位移与缓动。
+  function syncSegIndicator(instant = false) {
+    const nav = $("home-tabs");
+    if (!nav) return;
+    const active = nav.querySelector('[data-tab][aria-selected="true"]');
+    if (!active || !active.offsetWidth) return;
+    let indicator = nav.querySelector(".seg-indicator");
+    if (!indicator) {
+      indicator = document.createElement("span");
+      indicator.className = "seg-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      nav.prepend(indicator);
+      instant = true;
+    }
+    const width = `${active.offsetWidth}px`;
+    const height = `${active.offsetHeight}px`;
+    const transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0px)`;
+    if (indicator.style.width === width && indicator.style.height === height && indicator.style.transform === transform) return;
+    if (instant) indicator.classList.add("is-instant");
+    indicator.style.width = width;
+    indicator.style.height = height;
+    indicator.style.transform = transform;
+    nav.classList.add("has-indicator");
+    if (instant) {
+      indicator.getBoundingClientRect();
+      indicator.classList.remove("is-instant");
+    }
   }
 
   // —— 共用参数 ——
@@ -706,6 +736,8 @@
     const raw = E.raw;
     $("home-sub").textContent = `蓝色星原：旅谣 · ${raw.version} · ${raw.counts.foods} 料理 / ${raw.counts.seeds} 种子`;
     $("home-tier").value = state.tierFilter;
+    syncSegIndicator(true);
+    window.addEventListener("resize", () => syncSegIndicator(true));
     bind();
   }
 
