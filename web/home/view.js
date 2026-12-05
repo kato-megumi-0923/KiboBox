@@ -315,7 +315,8 @@
     if (cropFilter === "fertile") rows = rows.filter((seed) => (seed.fields || []).includes("良田") && !(seed.fields || []).includes("旱田"));
     const query = $("home-crop-search").value.trim().toLowerCase();
     if (query) rows = rows.filter((seed) => `${seed.name} ${seed.cropName}`.toLowerCase().includes(query));
-    rows.sort((a, b) => b.bestDishPerPlotHour - a.bestDishPerPlotHour);
+    // 只按种地效率排：田·时/份 越低越省地。
+    rows.sort((a, b) => a.plotHoursPerUnit - b.plotHoursPerUnit);
     const frag = document.createDocumentFragment();
     for (const seed of rows) {
       const tr = document.createElement("tr");
@@ -324,10 +325,7 @@
         <td>${(seed.fields || []).join(" / ")}</td>
         <td class="num">${seed.effGrowMin > 0 ? `${Math.round(seed.effGrowMin)} 分` : "—"}</td>
         <td class="num">${seed.effYield ? fmtQty(Number(seed.effYield.toFixed(2))) : "—"}</td>
-        <td class="num">${E.fmtPlotHours(seed.plotHoursPerUnit)}</td>
-        <td class="num">${fmt1(seed.directPerPlotHour)}</td>
-        <td>${seed.bestDish ? `${seed.bestDish.name} <span class="sub">${fmt1(seed.bestDishPerPlotHour)} 币/田·时</span>` : '<span class="sub">直接卖更划算</span>'}</td>
-        <td class="num">${seed.liftRatio > 0 ? `${seed.liftRatio.toFixed(2)}×` : "—"}</td>`;
+        <td class="num">${E.fmtPlotHours(seed.plotHoursPerUnit)}</td>`;
       frag.appendChild(tr);
     }
     body.appendChild(frag);
