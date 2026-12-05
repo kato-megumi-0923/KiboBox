@@ -469,18 +469,19 @@
       const names = { ...LABOR_NAMES, ...(data.labor_names || {}) };
       const builds = data.build_names || {};
       const stationed = new Set((data.home_hub_pet_guids || []).map(String));
-      // 快照里每只奇波都带位置字段：劳作建筑、牧场区块、所在小屋。仓库只是「没在任何位置」的兜底，
-      // 不能像之前那样把不在一级家园工位上的都算成仓库。
+      // 位置字段的可靠度不一样：正在劳作的奇波带得出建筑，牧场有区块，
+      // 其余只有小屋格位 —— 存档没导出多格建筑的入驻明细（建筑侧占用 57 格，逐只字段只覆盖 12 只），
+      // 所以小屋里的一律写成「小屋N号」，不冒认入驻建筑。
       const petPlace = (pet) => {
         if (Number(pet.ranch_block_id) > 0) {
           const role = { harvest: "牧场采集", product: "牧场产出" }[pet.ranch_role] || "牧场";
-          return `${role} ${pet.ranch_block_id} 区`;
+          return { text: `${role} ${pet.ranch_block_id} 区`, unknown: false };
         }
         const build = builds[String(pet.work_build_id)] || "";
-        if (build) return build;
-        if (pet.in_home_hub === true || stationed.has(String(pet.guid))) return "家园 · 待派";
+        if (build) return { text: build, unknown: false };
+        if (pet.in_home_hub === true || stationed.has(String(pet.guid))) return { text: "家园 · 待派", unknown: false };
         const box = String(pet.box_name || "").trim() || (Number(pet.box_index) > 0 ? `奇波小屋${pet.box_index}号` : "");
-        return box || "未归位";
+        return { text: box || "位置未知", unknown: true };
       };
       const laborId = $("home-jobs-labor").value;
       const laborOf = (pet) => {
@@ -505,10 +506,11 @@
         const card = document.createElement("article");
         card.className = "job-card";
         const onDuty = row.pet.in_home_hub === true || stationed.has(String(row.pet.guid));
+        const place = petPlace(row.pet);
         card.innerHTML = `
           <div class="dish-name">${row.pet.name}${onDuty ? ' <span class="pill pill-market">在岗</span>' : ""}</div>
           <div class="sub">${names[laborId] || "工种"} ${row.grade} · Lv.${row.pet.lv || "-"}</div>
-          <span class="pill">${petPlace(row.pet)}</span>`;
+          <span class="pill"${place.unknown ? ' title="存档这次只导出了小屋格位，没有这只的入驻建筑记录"' : ""}>${place.text}</span>`;
         grid.appendChild(card);
       }
       $("home-jobs-empty").hidden = rows.length > 0;
