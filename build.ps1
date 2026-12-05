@@ -1,0 +1,74 @@
+﻿$ErrorActionPreference = 'Stop'
+$projectPath = $PSScriptRoot
+$buildPath = Join-Path $projectPath 'build'
+$stageName = '.mygo-' + [guid]::NewGuid().ToString('N')
+$stagePath = Join-Path $buildPath $stageName
+Push-Location -LiteralPath $projectPath
+try {
+    # 版本号 + 构建日期写进 web/version.json，供 main.go 注入窗口标题与前端显示。
+    $meta = Get-Content -LiteralPath (Join-Path $projectPath 'mygo.json') -Raw | ConvertFrom-Json
+    $buildDate = Get-Date -Format 'yyyyMMdd'
+    # 精确到秒的 UTC 构建时间，供静默更新比较新旧版本（本地重建的包不会被旧版覆盖）。
+    $builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $payload = [ordered]@{
+        version = $meta.version
+        build   = $buildDate
+        builtAt = $builtAt
+        display = "$($meta.version) · $buildDate"
+    } | ConvertTo-Json
+    $versionPath = Join-Path $projectPath 'web/version.json'
+    [System.IO.File]::WriteAllText($versionPath, $payload, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "Version: $($meta.version) · $buildDate"
+
+    $arch = go env GOARCH
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $outputPath = Join-Path $buildPath 'XiaoyuToolbox.exe'
+    $legacyPath = Join-Path $buildPath "mygo/windows-$arch/XiaoyuToolbox.exe"
+    $compiledPath = Join-Path $stagePath "windows-$arch/XiaoyuToolbox.exe"
+    Get-Process -Name XiaoyuToolbox -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -in @($outputPath, $legacyPath) } |
+        ForEach-Object {
+            Stop-Process -InputObject $_ -Force
+            $_.WaitForExit()
+        }
+    go tool mygo build -platform "windows/$arch" -skip-installer -o "build/$stageName"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Copy-Item -LiteralPath $compiledPath -Destination $outputPath -Force
+
+    # 生成 build/latest.json：随 Release 一起上传。客户端读
+    # releases/latest/download/latest.json，走 CDN 不占用 api.github.com 的 60 次/小时配额。
+    $exeInfo = Get-Item -LiteralPath $outputPath
+    $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $outputPath).Hash.ToLower()
+    $notes = ''
+    $readmePath = Join-Path $projectPath 'README.md'
+    if (Test-Path -LiteralPath $readmePath) {
+        $readme = Get-Content -LiteralPath $readmePath -Raw -Encoding UTF8
+        $pattern = '(?ms)^###\s+' + [regex]::Escape($meta.version) + '[^\r\n]*\r?\n(.*?)(?=^###\s|^---)'
+        $found = [regex]::Match($readme, $pattern)
+        if ($found.Success) { $notes = $found.Groups[1].Value.Trim() }
+    }
+    $manifest = [ordered]@{
+        version   = $meta.version
+        build     = $buildDate
+        builtAt   = $builtAt
+        assetName = 'XiaoyuToolbox.exe'
+        size      = $exeInfo.Length
+        sha256    = $sha
+        notes     = $notes
+    } | ConvertTo-Json -Depth 3
+    $manifestPath = Join-Path $buildPath 'latest.json'
+    [System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "Manifest: build/latest.json  $($exeInfo.Length) bytes  $($sha.Substring(0,12))..."
+}
+finally {
+    Pop-Location
+    if (Test-Path -LiteralPath $stagePath -PathType Container) {
+        $resolvedStage = Get-Item -LiteralPath $stagePath -Force
+        $resolvedBuild = (Resolve-Path -LiteralPath $buildPath).ProviderPath
+        if ($resolvedStage.Parent.FullName -eq $resolvedBuild -and
+            $resolvedStage.Name -eq $stageName -and
+            -not ($resolvedStage.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $resolvedStage.FullName -Recurse -Force
+        }
+    }
+}

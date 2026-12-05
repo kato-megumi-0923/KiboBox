@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+*.tmp
+/up.json
+/build/
+/web/version.json

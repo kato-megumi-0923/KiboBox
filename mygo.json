@@ -1,0 +1,11 @@
+{
+  "name": "XiaoyuToolbox",
+  "slug": "xiaoyu-toolbox",
+  "identifier": "com.mygo.xiaoyutoolbox",
+  "version": "0.1.0",
+  "icon": "web/data/art/500609.png",
+  "out": "build",
+  "windows": {
+    "displayName": "小玉工具箱"
+  }
+}

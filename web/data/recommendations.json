@@ -1,0 +1,89 @@
+{
+  "ratings": {
+    "500399": {
+      "coop": {
+        "tier": "T0",
+        "variant": "星彩限定",
+        "scope": "日服公测 · 开荒三星推荐",
+        "note": "按 Game8 的开荒推荐度换算。仅适用于开服赠送的星彩·浮云，推荐理由是前期治疗与获取便利。",
+        "source": "https://game8.jp/azurpromilia/846223"
+      }
+    },
+    "500244": {
+      "coop": {
+        "tier": "T1",
+        "scope": "日服公测 · 开荒二星推荐",
+        "note": "按 Game8 的开荒推荐度换算。来源推荐与忒拉拉搭配。",
+        "source": "https://game8.jp/azurpromilia/846223"
+      }
+    },
+    "500072": {
+      "coop": {
+        "tier": "T1",
+        "scope": "日服公测 · 开荒二星推荐",
+        "note": "按 Game8 的开荒推荐度换算。来源推荐用乌尔在开荒时提供冰冻。",
+        "source": "https://game8.jp/azurpromilia/846223"
+      }
+    }
+  },
+  "teams": [
+    {
+      "name": "涂山小玉｜风光超限队",
+      "mode": "coop",
+      "scope": "三测机制参考",
+      "source": "https://www.taptap.cn/moment/874717324563711817",
+      "slots": [
+        { "character": "涂山小玉", "kibo": "500371", "alternatives": ["500185"] },
+        { "character": "枫糖", "kibo": "500206" },
+        { "character": "星临者", "kibo": "500370" }
+      ]
+    },
+    {
+      "name": "末音｜聚怪雷超限队",
+      "mode": "coop",
+      "scope": "社区阵容参考",
+      "source": "https://www.taptap.cn/moment/874773238205386176",
+      "slots": [
+        { "character": "末音", "kibo": "500166" },
+        { "character": "米蒂", "kibo": "500168", "alternatives": ["500820"] },
+        { "character": "米砂", "kibo": "500537", "alternatives": ["500370"] }
+      ]
+    },
+    {
+      "name": "红宝石｜火系强化普攻队",
+      "mode": "coop",
+      "scope": "社区公测阵容",
+      "source": "https://www.taptap.cn/moment/875383756343479576",
+      "slots": [
+        { "character": "红宝石", "kibo": "500611", "alternatives": ["500246"] },
+        { "character": "寒悠悠", "kibo": "500140" },
+        { "character": "星临者", "kibo": "500370" }
+      ]
+    },
+    {
+      "name": "夏儿｜破势蓄力重击队",
+      "mode": "coop",
+      "scope": "社区公测阵容",
+      "source": "https://www.taptap.cn/moment/875383756343479576",
+      "slots": [
+        { "character": "夏儿", "kibo": "500260" },
+        { "character": "阿比", "kibo": "500098" },
+        { "character": "璐璐卡", "kibo": "500206" }
+      ]
+    },
+    {
+      "name": "前排、辅助、输出混编",
+      "mode": "duel",
+      "scope": "三测卡组参考",
+      "source": "https://www.taptap.cn/moment/872123396299689554",
+      "slots": [
+        { "position": "首发", "kibo": "500246" },
+        { "position": "首发", "kibo": "500132" },
+        { "position": "首发", "kibo": "500263" },
+        { "position": "后续", "kibo": "500035" },
+        { "position": "后续", "kibo": "500156" },
+        { "position": "后续", "kibo": "500098" }
+      ]
+    }
+  ]
+}
