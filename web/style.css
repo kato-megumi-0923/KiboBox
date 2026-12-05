@@ -43,6 +43,63 @@ button, select { cursor: pointer; }
 button:disabled { cursor: default; opacity: .35; }
 a { color: var(--accent); text-underline-offset: 4px; }
 .shell { min-width: 0; padding-inline: 36px; overflow: auto; scrollbar-gutter: stable; }
+
+/* 一级页 / 二级面板转场：旧画面淡出，新画面从切换方向滑入。
+   View Transition 负责保留旧画面，避免 hidden 一切换就“啪”地跳掉。 */
+::view-transition-old(app-page),
+::view-transition-new(app-page),
+::view-transition-old(inner-page),
+::view-transition-new(inner-page) { mix-blend-mode: normal; }
+::view-transition-group(app-page) { animation-duration: 320ms; animation-timing-function: var(--pane-ease); }
+::view-transition-group(inner-page) { animation-duration: 220ms; animation-timing-function: var(--pane-ease); }
+:root[data-swap-direction="forward"]::view-transition-old(app-page) {
+  animation: page-out-forward 190ms var(--pane-ease) both;
+}
+:root[data-swap-direction="forward"]::view-transition-new(app-page) {
+  animation: page-in-forward 320ms var(--pane-ease) both;
+}
+:root[data-swap-direction="back"]::view-transition-old(app-page) {
+  animation: page-out-back 190ms var(--pane-ease) both;
+}
+:root[data-swap-direction="back"]::view-transition-new(app-page) {
+  animation: page-in-back 320ms var(--pane-ease) both;
+}
+:root[data-swap-direction="forward"]::view-transition-old(inner-page) {
+  animation: inner-out-forward 150ms var(--pane-ease) both;
+}
+:root[data-swap-direction="forward"]::view-transition-new(inner-page) {
+  animation: inner-in-forward 220ms var(--pane-ease) both;
+}
+:root[data-swap-direction="back"]::view-transition-old(inner-page) {
+  animation: inner-out-back 150ms var(--pane-ease) both;
+}
+:root[data-swap-direction="back"]::view-transition-new(inner-page) {
+  animation: inner-in-back 220ms var(--pane-ease) both;
+}
+@keyframes page-out-forward {
+  to { opacity: 0; transform: translate3d(-24px, 0, 0) scale(.992); }
+}
+@keyframes page-in-forward {
+  from { opacity: 0; transform: translate3d(30px, 0, 0) scale(.994); }
+}
+@keyframes page-out-back {
+  to { opacity: 0; transform: translate3d(24px, 0, 0) scale(.992); }
+}
+@keyframes page-in-back {
+  from { opacity: 0; transform: translate3d(-30px, 0, 0) scale(.994); }
+}
+@keyframes inner-out-forward {
+  to { opacity: 0; transform: translate3d(-10px, 0, 0); }
+}
+@keyframes inner-in-forward {
+  from { opacity: 0; transform: translate3d(16px, 0, 0); }
+}
+@keyframes inner-out-back {
+  to { opacity: 0; transform: translate3d(10px, 0, 0); }
+}
+@keyframes inner-in-back {
+  from { opacity: 0; transform: translate3d(-16px, 0, 0); }
+}
 @media (forced-colors: none) {
   .shell::-webkit-scrollbar { width: 12px; height: 12px; }
   .shell::-webkit-scrollbar-track { margin-block: 4px; background: transparent; }
@@ -808,6 +865,14 @@ input.settings-switch {
 .settings-path-inline { display: flex; align-items: center; flex: 1 1 auto; justify-content: flex-end; gap: 10px; min-width: 0; }
 .settings-path-inline .settings-value { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data-import-hint { margin: 12px 0 0; line-height: 1.7; }
+.data-import-status { margin: -4px 0 4px; line-height: 1.6; min-height: 1.6em; }
+#app-data-status[data-state="ready"] { color: var(--accent); }
+.data-import-status[data-state="ready"] { color: var(--muted); }
+.data-import-status[data-state="no-loader"],
+.data-import-status[data-state="no-mod"],
+.data-import-status[data-state="mod-disabled"],
+.data-import-status[data-state="no-export"],
+.data-import-status[data-state="unreadable"] { color: var(--muted); }
 .settings-summary { display: block; }
 .settings-summary summary { display: list-item; padding-block: 13px; cursor: pointer; }
 .settings-summary p { margin: 2px 0 8px; }

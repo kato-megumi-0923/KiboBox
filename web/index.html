@@ -220,25 +220,27 @@
     </section>
     <section id="view-home" class="home-view" aria-labelledby="home-title" hidden></section>
     <section id="view-craft" class="home-view" aria-labelledby="craft-title" hidden>
-      <div class="home-page">
-        <header class="home-hero">
+      <div class="home-page craft-page">
+        <header class="home-hero craft-hero">
           <div>
             <h1 id="craft-title">加工</h1>
             <p class="muted" id="craft-sub">家园加工设施 · 数据加载中…</p>
           </div>
-          <p class="muted home-hero-hint">这里只回答「现有库存能搓几轮、缺什么、一轮多久」，不重复算烹饪页的收益。</p>
+          <input class="search-field craft-search" id="craft-search" type="search" placeholder="搜索产物或材料" aria-label="搜索加工产物">
         </header>
 
-        <div class="metrics">
-          <div class="metric"><span class="sub">可加工产物</span><b id="craft-count">—</b><span class="sub" id="craft-count-note">按设施分组</span></div>
-          <div class="metric"><span class="sub">现在能搓</span><b id="craft-ready">—</b><span class="sub">库存至少够一轮</span></div>
-          <div class="metric"><span class="sub">缺料产物</span><b id="craft-blocked">—</b><span class="sub" id="craft-blocked-note">差一种以上材料</span></div>
-          <div class="metric"><span class="sub">加工提速</span><b id="craft-speed-value">—</b><span class="sub">在烹饪页「奇波与科技」里改</span></div>
+        <div class="craft-summary" aria-label="加工概览">
+          <span class="craft-stat"><b id="craft-count">—</b><span>个产物</span></span>
+          <span class="craft-stat"><b id="craft-ready">—</b><span>现在能搓</span></span>
+          <span class="craft-stat"><b id="craft-blocked">—</b><span>缺料</span></span>
+          <span class="craft-stat-note" id="craft-count-note">—</span>
+          <span class="push"></span>
+          <span class="craft-stat craft-stat-speed"><span>加工提速</span><b id="craft-speed-value">—</b></span>
         </div>
 
-        <div class="toolbar">
-          <div class="chips" id="craft-facilities"></div>
-          <div class="row">
+        <div class="toolbar craft-toolbar">
+          <div class="chips craft-facility-chips" id="craft-facilities"></div>
+          <div class="row craft-toolbar-tools">
             <label class="field" for="craft-tier">品阶
               <select id="craft-tier">
                 <option value="all">全部</option>
@@ -249,70 +251,85 @@
                 <option value="5">5星</option>
               </select>
             </label>
-            <input class="search-field" id="craft-search" type="search" placeholder="搜索产物或材料" aria-label="搜索加工产物">
+            <div class="seg craft-view-toggle" id="craft-view-toggle" role="tablist" aria-label="浏览方式">
+              <button type="button" role="tab" data-view="cards" aria-selected="true">卡片</button>
+              <button type="button" role="tab" data-view="list" aria-selected="false">列表</button>
+            </div>
           </div>
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table" id="craft-table">
-            <thead>
-              <tr>
-                <th scope="col">产物</th>
-                <th scope="col">设施</th>
-                <th scope="col">材料</th>
-                <th scope="col" class="num">单次产出</th>
-                <th scope="col" class="num">单轮耗时</th>
-                <th scope="col" class="num">库存可搓</th>
-                <th scope="col" class="num">交易站价</th>
-              </tr>
-            </thead>
-            <tbody id="craft-rows"></tbody>
-          </table>
-          <p class="notice" id="craft-empty" hidden>没有匹配的产物，换个设施或关键词。</p>
+        <div class="craft-layout">
+          <section class="craft-browser" aria-label="加工产物">
+            <div class="craft-card-grid" id="craft-card-grid"></div>
+            <div class="table-wrap craft-table-wrap" id="craft-table-wrap" hidden>
+              <table class="data-table" id="craft-table">
+                <thead>
+                  <tr>
+                    <th scope="col">产物</th>
+                    <th scope="col">设施</th>
+                    <th scope="col" class="num">可做</th>
+                    <th scope="col" class="num">单轮耗时</th>
+                    <th scope="col" class="num">交易站价</th>
+                  </tr>
+                </thead>
+                <tbody id="craft-rows"></tbody>
+              </table>
+            </div>
+            <p class="notice" id="craft-empty" hidden>没有匹配的产物，换个设施或关键词。</p>
+          </section>
+          <aside class="craft-detail" id="craft-detail" aria-live="polite"></aside>
         </div>
         <p class="muted craft-source" id="craft-source"></p>
       </div>
     </section>
 
     <section id="view-storage" class="home-view" aria-labelledby="storage-title" hidden>
-      <div class="home-page">
-        <header class="home-hero">
+      <div class="home-page craft-page storage-page">
+        <header class="home-hero craft-hero">
           <div>
             <h1 id="storage-title">仓库</h1>
             <p class="muted" id="storage-sub">读自家园存档 · 数据加载中…</p>
           </div>
-          <p class="muted home-hero-hint">烹饪和加工都读这一份库存，改一处两边同步，不再各存一份。</p>
+          <input class="search-field craft-search" id="storage-search" type="search" placeholder="搜索库存物品" aria-label="搜索库存物品">
         </header>
 
-        <div class="metrics">
-          <div class="metric"><span class="sub">物品种类</span><b id="storage-kinds">—</b><span class="sub">去重后的道具</span></div>
-          <div class="metric"><span class="sub">总件数</span><b id="storage-total">—</b><span class="sub" id="storage-total-note">含种子仓</span></div>
-          <div class="metric"><span class="sub">最多的用途分组</span><b id="storage-top-group">—</b><span class="sub" id="storage-top-note">按件数</span></div>
-          <div class="metric"><span class="sub">星结卡</span><b id="storage-star">—</b><span class="sub">各档合计</span></div>
+        <div class="craft-summary" aria-label="仓库概览">
+          <span class="craft-stat"><b id="storage-kinds">—</b><span>种物品</span></span>
+          <span class="craft-stat"><b id="storage-total">—</b><span>总件数</span></span>
+          <span class="craft-stat"><b id="storage-top-group">—</b><span>最多用途</span></span>
+          <span class="craft-stat"><b id="storage-star">—</b><span>星结卡</span></span>
+          <span class="craft-stat-note" id="storage-count-note">—</span>
         </div>
 
-        <div class="toolbar toolbar-stack">
-          <div class="chips" id="storage-groups"></div>
-          <div class="row storage-tools">
-            <input class="search-field" id="storage-search" type="search" placeholder="搜索物品名" aria-label="搜索库存物品">
-            <span class="push"></span>
-            <span class="muted sub" id="storage-path-note">数据文件在右上角「设置 → 数据导入」里更换</span>
+        <div class="toolbar craft-toolbar">
+          <div class="chips craft-facility-chips" id="storage-groups"></div>
+          <div class="row craft-toolbar-tools">
+            <div class="seg craft-view-toggle" id="storage-view-toggle" role="tablist" aria-label="浏览方式">
+              <button type="button" role="tab" data-view="cards" aria-selected="true">卡片</button>
+              <button type="button" role="tab" data-view="list" aria-selected="false">列表</button>
+            </div>
           </div>
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table" id="storage-table">
-            <thead>
-              <tr>
-                <th scope="col">物品</th>
-                <th scope="col">用途分组</th>
-                <th scope="col" class="num">数量</th>
-                <th scope="col">能用来做什么</th>
-              </tr>
-            </thead>
-            <tbody id="storage-rows"></tbody>
-          </table>
-          <p class="notice" id="storage-empty" hidden>没有匹配的物品。</p>
+        <div class="craft-layout storage-layout">
+          <section class="craft-browser" aria-label="库存物品">
+            <div class="craft-card-grid" id="storage-card-grid"></div>
+            <div class="table-wrap craft-table-wrap storage-table-wrap" id="storage-table-wrap" hidden>
+              <table class="data-table" id="storage-table">
+                <thead>
+                  <tr>
+                    <th scope="col">物品</th>
+                    <th scope="col">用途分组</th>
+                    <th scope="col" class="num">数量</th>
+                    <th scope="col">能用来做什么</th>
+                  </tr>
+                </thead>
+                <tbody id="storage-rows"></tbody>
+              </table>
+            </div>
+            <p class="notice" id="storage-empty" hidden>没有匹配的物品。</p>
+          </section>
+          <aside class="craft-detail" id="storage-detail" aria-live="polite"></aside>
         </div>
         <p class="muted craft-source" id="storage-source"></p>
       </div>
@@ -487,6 +504,19 @@
           <section class="settings-page" data-settings-page="data" aria-labelledby="settings-page-data" hidden>
             <h3 id="settings-page-data">数据导入</h3>
             <div class="settings-card">
+              <div class="settings-row"><span class="settings-label" title="自动检测 AzurLua、home.inventory 和最近一次导出文件。">连接状态</span>
+                <div class="row settings-path-inline">
+                  <span class="settings-value" id="app-data-status">正在检测…</span>
+                  <button type="button" class="settings-action" id="app-data-retry">重新检测</button>
+                </div>
+              </div>
+              <p class="settings-value data-import-status" id="app-data-detail"></p>
+              <div class="settings-row" id="app-data-open-row" hidden><span class="settings-label">AzurLua</span>
+                <div class="row settings-path-inline">
+                  <span class="settings-value" id="app-data-mod-path"></span>
+                  <button type="button" class="settings-action" id="app-data-open">打开 mod 目录</button>
+                </div>
+              </div>
               <div class="settings-row"><span class="settings-label" title="home.inventory 导出的 data.json：奇波、背包、种子仓、田地都在这一份里。">数据文件</span>
                 <div class="row settings-path-inline">
                   <span class="settings-value" id="app-data-path">未选择数据文件</span>
@@ -495,7 +525,7 @@
               </div>
               <label class="settings-row"><span class="settings-label" title="每 2 秒检查数据文件是否变化，有变化自动刷新。">实时同步</span><input id="app-data-live" class="settings-switch" type="checkbox" role="switch"></label>
             </div>
-            <p class="settings-value data-import-hint">选一次 home.inventory 0.3.0 导出的 data.json 就行：奇波、烹饪、加工、仓库都读这一份，不用再单独导入库存。旧版单份 pets.json 仍能选，但库存要另外指旧的 inventory.json。</p>
+            <p class="settings-value data-import-hint">启动时会自动检测 AzurLua 与 home.inventory 的导出文件。检测不到也可以离线使用图鉴、加工和收益估算；装好 mod 或导出后点「重新检测」。</p>
           </section>
           <section class="settings-page" data-settings-page="appearance" aria-labelledby="settings-page-appearance" hidden>
             <h3 id="settings-page-appearance">外观</h3>

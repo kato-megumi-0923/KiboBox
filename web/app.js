@@ -43,6 +43,64 @@ function enterView(node, { x = 0, y = 0, opacity = .25, duration = motionPage } 
   ], { duration, easing: motionEase }));
 }
 
+let activeSurfaceTransition = null;
+let surfaceTransitionCleanup = null;
+let surfaceTransitionSerial = 0;
+const surfaceTransitionOwners = new WeakMap();
+
+// 页面和二级面板共用同一套转场：旧画面淡出，新画面从切换方向滑入。
+// View Transition 不可用时退回原来的单边 enterView，不影响功能。
+function swapSurfaces(oldNode, nextNode, update, {
+  name = "inner-page", direction = 1,
+  enter = { x: 16 * Math.sign(direction || 1), opacity: .3, duration: motionSwap },
+} = {}) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!oldNode || !nextNode || oldNode === nextNode || reduced || !document.startViewTransition) {
+    update();
+    if (oldNode !== nextNode && nextNode) enterView(nextNode, enter);
+    return;
+  }
+  activeSurfaceTransition?.skipTransition?.();
+  surfaceTransitionCleanup?.();
+  const root = document.documentElement;
+  const token = ++surfaceTransitionSerial;
+  let transition;
+  const cleanup = () => {
+    // 快速连点时会叠加多个转场；只清理仍归本次转场所有的节点，避免后一次转场被前一次误清。
+    if (surfaceTransitionOwners.get(oldNode) === token) {
+      oldNode.style.removeProperty("view-transition-name");
+      surfaceTransitionOwners.delete(oldNode);
+    }
+    if (surfaceTransitionOwners.get(nextNode) === token) {
+      nextNode.style.removeProperty("view-transition-name");
+      surfaceTransitionOwners.delete(nextNode);
+    }
+    if (token === surfaceTransitionSerial) {
+      if (root.dataset.swapDirection) delete root.dataset.swapDirection;
+      if (activeSurfaceTransition === transition) activeSurfaceTransition = null;
+      if (surfaceTransitionCleanup === cleanup) surfaceTransitionCleanup = null;
+    }
+  };
+  entrances.get(oldNode)?.cancel();
+  entrances.get(nextNode)?.cancel();
+  oldNode.style.viewTransitionName = name;
+  nextNode.style.viewTransitionName = name;
+  surfaceTransitionOwners.set(oldNode, token);
+  surfaceTransitionOwners.set(nextNode, token);
+  root.dataset.swapDirection = direction >= 0 ? "forward" : "back";
+  try {
+    transition = document.startViewTransition(() => update());
+  } catch {
+    cleanup();
+    update();
+    enterView(nextNode, enter);
+    return;
+  }
+  activeSurfaceTransition = transition;
+  surfaceTransitionCleanup = cleanup;
+  Promise.resolve(transition.finished).catch(() => {}).finally(cleanup);
+}
+
 function openDialog(dialog) {
   if (dialog.open) return;
   dialog.scrollTop = 0;
@@ -580,26 +638,38 @@ function applyPetCatalog(data) {
 
 function setCatalogSubview(next, animate = true) {
   const target = next === "guides" || next === "counter" ? next : "list";
-  const changed = catalogSubview !== target;
+  const previous = catalogSubview;
+  const changed = previous !== target;
   catalogSubview = target;
   for (const button of byId("catalog-subnav").querySelectorAll("button[data-subview]")) {
     button.setAttribute("aria-pressed", String(button.dataset.subview === catalogSubview));
   }
   syncTabIndicator(byId("catalog-subnav"));
-  byId("catalog-list-panel").hidden = catalogSubview !== "list";
-  byId("catalog-guides-panel").hidden = catalogSubview !== "guides";
-  const counterPanel = byId("catalog-counter-panel");
-  if (counterPanel) counterPanel.hidden = catalogSubview !== "counter";
-  if (changed) byId("main-content").scrollTo(0, 0);
-  if (catalogSubview === "guides") {
+  const panels = {
+    list: byId("catalog-list-panel"),
+    guides: byId("catalog-guides-panel"),
+    counter: byId("catalog-counter-panel"),
+  };
+  if (target === "guides") {
     guidesDirty = false;
     renderHomesteadGuides();
-    if (changed && animate) enterView(byId("catalog-guides-panel"), { x: 14, opacity: .35, duration: motionSwap });
-  } else if (catalogSubview === "counter") {
+  } else if (target === "counter") {
     renderCounter();
-    if (changed && animate) enterView(counterPanel, { x: 14, opacity: .35, duration: motionSwap });
-  } else if (changed && animate) {
-    enterView(byId("catalog-list-panel"), { x: -14, opacity: .35, duration: motionSwap });
+  }
+  const applyPanel = () => {
+    for (const panel of Object.values(panels)) if (panel) panel.hidden = panel !== panels[target];
+    if (changed) byId("main-content").scrollTo(0, 0);
+  };
+  if (changed && animate) {
+    const order = { list: 0, counter: 1, guides: 2 };
+    const direction = Math.sign(order[target] - order[previous]);
+    swapSurfaces(panels[previous], panels[target], applyPanel, {
+      name: "inner-page",
+      direction,
+      enter: { x: 14 * (direction || 1), opacity: .35, duration: motionSwap },
+    });
+  } else {
+    applyPanel();
   }
 }
 
@@ -1816,22 +1886,40 @@ function setPage(name, focus = false) {
   }
   syncTabIndicator(byId("view-tabs"), previous === page);
   // 五个一级入口统一按页面数组显隐，新增页面不用再改这里。
+  const viewNodes = new Map();
   for (const name of pages) {
     const view = byId(`view-${name}`);
-    if (view) view.hidden = name !== page;
+    if (view) viewNodes.set(name, view);
   }
-  // 动画只在「我的奇波」页跑，切走时停掉，避免隐藏页面在后台持续换图。
-  if (page === "pets") {
-    syncCardPlayback();
-    syncTabIndicator(byId("pets-tabs"), true);
-  } else {
-    stopAllPetIcons();
-  }
-  if (previous !== page) {
-    // 换页统一回到顶部，避免长页切长页时停在上一个页面的滚动位置。
-    byId("main-content").scrollTo(0, 0);
+  const previousView = previous !== page ? viewNodes.get(previous) : null;
+  const nextView = viewNodes.get(page);
+  const applyPage = () => {
+    for (const [name, view] of viewNodes) view.hidden = name !== page;
+    if (previous !== page) {
+      // 换页统一回到顶部，避免长页切长页时停在上一个页面的滚动位置。
+      byId("main-content").scrollTo(0, 0);
+    }
+    // 动画只在「我的奇波」页跑，切走时停掉，避免隐藏页面在后台持续换图。
+    if (page === "pets") {
+      syncCardPlayback();
+      syncTabIndicator(byId("pets-tabs"), true);
+    } else {
+      stopAllPetIcons();
+    }
+  };
+  if (previous !== page && previousView && nextView) {
     const direction = Math.sign(pages.indexOf(page) - pages.indexOf(previous));
-    enterView(byId(`view-${page}`), { x: 16 * direction, opacity: .28, duration: motionPage });
+    swapSurfaces(previousView, nextView, applyPage, {
+      name: "app-page",
+      direction,
+      enter: { x: 22 * direction, opacity: .16, duration: motionPage + 40 },
+    });
+  } else {
+    applyPage();
+    if (previous !== page && nextView) {
+      const direction = Math.sign(pages.indexOf(page) - pages.indexOf(previous));
+      enterView(nextView, { x: 16 * direction, opacity: .28, duration: motionPage });
+    }
   }
   try {
     localStorage.setItem(pageKey, page);
@@ -2136,13 +2224,13 @@ async function restorePets() {
     if (petPath) {
       byId("pets-cards").replaceChildren(petNotice(
         "找不到上次的奇波数据",
-        `文件已被移动或删除：${petPath}`,
+        `文件已被移动或删除：${maskDataPath(petPath)}`,
         true,
       ));
       updatePetDetailVisibility(false);
       byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择数据文件后即可继续。" }));
       byId("pets-count").textContent = "未读取数据";
-      byId("pets-source").textContent = `上次路径：${petPath}`;
+      byId("pets-source").textContent = `上次路径：${maskDataPath(petPath)}`;
       return;
     }
   } catch (error) {
@@ -2170,7 +2258,7 @@ async function choosePets() {
     await refreshPets();
   } catch (error) {
     console.error("无法选择奇波数据", error);
-    byId("pets-cards").replaceChildren(petNotice("无法读取所选文件", String(error?.message ?? error), true));
+    byId("pets-cards").replaceChildren(petNotice("无法读取所选文件", maskDataPath(String(error?.message ?? error)), true));
   } finally {
     setPetBusy(false);
   }
@@ -2355,20 +2443,20 @@ async function restoreCachedPets() {
 function showPetSourceUnavailable() {
   byId("pets-cards").replaceChildren(petNotice(
     "找不到上次的奇波数据",
-    `文件已被移动或删除：${petPath}`,
+    `文件已被移动或删除：${maskDataPath(petPath)}`,
     true,
   ));
   updatePetDetailVisibility(false);
   byId("pets-detail").replaceChildren(el("p", { cls: "placeholder", text: "重新选择数据文件后即可继续。" }));
   byId("pets-count").textContent = "未读取数据";
-  byId("pets-source").textContent = `上次路径：${petPath}`;
+  byId("pets-source").textContent = `上次路径：${maskDataPath(petPath)}`;
 }
 
 function renderPetSource() {
   const host = byId("pets-source");
   const items = [
     el("span", { text: "数据文件：" }),
-    el("code", { cls: "pets-path", text: petPath || "未选择" }),
+    el("code", { cls: "pets-path", text: maskDataPath(petPath) || "未选择" }),
   ];
   if (petModified) items.push(el("span", { text: ` · 更新于 ${formatPetTime(petModified)}` }));
   if (petSourceState === "cache") {
@@ -3135,9 +3223,10 @@ function setPetsTab(name) {
   } catch {
     // The view still switches without browser storage.
   }
-  byId("view-pets").dataset.petsTab = petsTab;
   const starPanel = byId("pets-star-panel");
-  starPanel.hidden = petsTab !== "star";
+  const layout = byId("pets-layout");
+  const oldPanel = previous === "star" ? starPanel : layout;
+  const nextPanel = petsTab === "star" ? starPanel : layout;
   for (const button of byId("pets-tabs").querySelectorAll("[data-pets-tab]")) {
     button.setAttribute("aria-pressed", String(button.dataset.petsTab === petsTab));
   }
@@ -3145,14 +3234,20 @@ function setPetsTab(name) {
   if (petsTab === "star") {
     stopAllPetIcons();
     renderStarGaps();
-  } else {
-    syncCardPlayback();
   }
+  const applyTab = () => {
+    byId("view-pets").dataset.petsTab = petsTab;
+    starPanel.hidden = petsTab !== "star";
+    if (petsTab === "warehouse") syncCardPlayback();
+  };
   if (page === "pets" && previous !== petsTab) {
-    const showStar = petsTab === "star";
-    enterView(showStar ? starPanel : byId("pets-layout"), {
-      x: showStar ? 14 : -14, opacity: .35, duration: motionSwap,
+    swapSurfaces(oldPanel, nextPanel, applyTab, {
+      name: "inner-page",
+      direction: petsTab === "star" ? 1 : -1,
+      enter: { x: petsTab === "star" ? 14 : -14, opacity: .35, duration: motionSwap },
     });
+  } else {
+    applyTab();
   }
 }
 
@@ -3401,11 +3496,124 @@ function openPetSettings() {
   openDialog(dialog);
 }
 
+function maskDataPath(path) {
+  if (!path) return "";
+  const text = String(path);
+  const marker = "\\state\\home.inventory\\";
+  const index = text.toLowerCase().indexOf(marker);
+  if (index < 0) return text;
+  const tail = text.slice(index + marker.length);
+  const parts = tail.split(/[\\/]/);
+  // UID 目录只用于内部读写，界面上统一显示成“账号目录”。
+  if (parts.length > 1 && parts[0].toLowerCase() !== "data.json") {
+    parts[0] = "账号目录";
+    return text.slice(0, index + marker.length) + parts.join("\\");
+  }
+  return text;
+}
+window.kogyokuMaskPath = maskDataPath;
+
 function renderDataPathLabel() {
   const value = byId("app-data-path");
   if (!value) return;
-  value.textContent = petPath || "未选择数据文件";
-  value.title = petPath || "选择 home.inventory 导出的 data.json";
+  const shown = maskDataPath(petPath);
+  value.textContent = shown || "未连接游戏数据（可离线使用）";
+  value.title = shown || "启动时会自动检测 AzurLua 导出的 data.json，也可以手动选择";
+}
+
+let dataSourceStatus = null;
+
+function dataSourceCall(method) {
+  if (!window.mygo?.call) return Promise.reject(new Error("桌面接口不可用"));
+  return window.mygo.call(`DataSourceService.${method}`);
+}
+
+function renderDataSourceStatus(status) {
+  if (!status) return;
+  dataSourceStatus = status;
+  const state = status.state || "unreadable";
+  const labels = {
+    ready: "已连接",
+    "no-loader": "未检测到 AzurLua",
+    "no-mod": "未安装 home.inventory",
+    "mod-disabled": "mod 未启用",
+    "no-export": "等待首次导出",
+    unreadable: "数据不可读",
+  };
+  const pieces = [labels[state] || "未连接"];
+  if ((state === "ready" || state === "mod-disabled") && status.playerName) {
+    pieces.push(status.playerName);
+  }
+  if ((state === "ready" || state === "mod-disabled") && status.exportedText) {
+    pieces.push(`导出于 ${status.exportedText}`);
+  }
+  if ((state === "ready" || state === "mod-disabled") && status.itemCount > 0) {
+    pieces.push(`${status.itemCount} 种物品`);
+  }
+  const summary = byId("app-data-status");
+  if (summary) {
+    summary.textContent = pieces.join(" · ");
+    summary.dataset.state = state;
+  }
+
+  const detail = byId("app-data-detail");
+  if (detail) {
+    detail.textContent = status.message || "";
+    detail.dataset.state = state;
+  }
+
+  const openRow = byId("app-data-open-row");
+  const target = status.modRoot || status.loaderRoot || "";
+  if (openRow) openRow.hidden = !target;
+  const modPath = byId("app-data-mod-path");
+  if (modPath) {
+    modPath.textContent = target;
+    modPath.title = target;
+  }
+
+  if (status.path) {
+    petPath = status.path;
+    renderDataPathLabel();
+  }
+}
+
+async function probeDataSource() {
+  if (!hasPetBridge()) return null;
+  const button = byId("app-data-retry");
+  if (button) button.disabled = true;
+  try {
+    const previousPath = petPath;
+    const status = await dataSourceCall("Probe");
+    renderDataSourceStatus(status);
+    if (status?.path) {
+      petPath = status.path;
+      renderDataPathLabel();
+      if (status.path !== previousPath) {
+        window.dispatchEvent(new CustomEvent("kogyoku:data-path", { detail: status.path }));
+      }
+    } else if (status) {
+      // 上次选的路径已失效、也没自动找到新文件：不要再把旧路径当“已连接”显示。
+      petPath = "";
+      renderDataPathLabel();
+    }
+    return status;
+  } catch (error) {
+    renderDataSourceStatus({
+      state: "unreadable",
+      message: `检测数据源失败：${maskDataPath(String(error?.message ?? error))}`,
+    });
+    return null;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function openModFolder() {
+  try {
+    await dataSourceCall("OpenModFolder");
+  } catch (error) {
+    byId("app-data-detail").textContent = String(error?.message ?? error);
+  }
 }
 
 // 仓库页不会初始化奇波数据，打开设置时直接问 Go 侧要当前路径。
@@ -4147,6 +4355,8 @@ function bindEvents() {
   bindSettingsNavigation(byId("app-settings-dialog"));
   byId("app-data-live").addEventListener("change", event => setPetsLive(event.target.checked));
   byId("app-data-choose").addEventListener("click", () => chooseDataFile());
+  byId("app-data-retry").addEventListener("click", () => probeDataSource());
+  byId("app-data-open").addEventListener("click", () => openModFolder());
   appSettingsForm.addEventListener("submit", event => event.preventDefault());
   appSettingsForm.addEventListener("change", event => {
     const { name, value } = event.target;
@@ -4459,7 +4669,7 @@ function openAppSettings() {
   const info = window.kiboVersion;
   byId("settings-version").textContent = info?.display ? `小玉工具箱 ${info.display}` : "小玉工具箱";
   renderDataPathLabel();
-  syncDataPathLabel();
+  probeDataSource();
   byId("app-data-live").checked = petsLive;
   updateSettingsUpdateHint();
   const dialog = byId("app-settings-dialog");
@@ -4542,6 +4752,8 @@ async function start() {
     // Off by default.
   }
   setPetsLive(savedLive, { persist: false });
+  // Go 侧启动时已经检测过一次；这里补一次是为了把状态显示到设置页，并接住检测期间才出现的文件。
+  probeDataSource();
   // 仓库页换成统一数据文件时，奇波页也跟着换，不用再手动选一次。
   window.addEventListener("kogyoku:data-path", (event) => {
     const path = event.detail;

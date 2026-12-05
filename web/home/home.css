@@ -661,3 +661,244 @@ html[data-theme="dark"] :is(#view-home, #view-craft, #view-storage) {
 :is(#view-craft, #view-storage) .path-field { min-width: 300px; flex: 1 1 300px; }
 :is(#view-craft, #view-storage) .toolbar-stack { flex-direction: column; align-items: stretch; gap: 10px; }
 :is(#view-craft, #view-storage) .toolbar-stack .row { justify-content: flex-start; }
+
+/* ===== 加工页：左浏览 + 右常驻详情 ===== */
+:is(#view-craft, #view-storage) .craft-page { gap: 14px; }
+:is(#view-craft, #view-storage) .craft-hero { padding-top: 4px; align-items: center; }
+:is(#view-craft, #view-storage) .craft-hero h1 { font-size: 26px; }
+:is(#view-craft, #view-storage) .craft-hero .muted { margin-top: 4px; font-size: 12.5px; }
+:is(#view-craft, #view-storage) .craft-search { width: 280px; flex: 0 1 280px; }
+
+:is(#view-craft, #view-storage) .craft-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+:is(#view-craft, #view-storage) .craft-stat { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+:is(#view-craft, #view-storage) .craft-stat + .craft-stat { padding-left: 16px; border-left: 1px solid var(--line); }
+:is(#view-craft, #view-storage) .craft-stat b { font-size: 15px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+:is(#view-craft, #view-storage) .craft-stat-speed b { color: var(--accent); }
+:is(#view-craft, #view-storage) .craft-stat-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+
+:is(#view-craft, #view-storage) .craft-toolbar { flex-wrap: nowrap; align-items: center; gap: 10px; }
+:is(#view-craft, #view-storage) .craft-facility-chips {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 60px), transparent 100%);
+}
+:is(#view-craft, #view-storage) .craft-facility-chips::-webkit-scrollbar { display: none; }
+:is(#view-craft, #view-storage) .craft-facility-chips .chip { flex: none; white-space: nowrap; padding: 5px 9px; font-size: 12px; }
+:is(#view-craft, #view-storage) .craft-toolbar-tools { flex: none; flex-wrap: nowrap; }
+:is(#view-craft, #view-storage) .craft-view-toggle { padding: 3px; }
+:is(#view-craft, #view-storage) .craft-view-toggle button { padding: 5px 12px; font-size: 12.5px; }
+
+:is(#view-craft, #view-storage) .craft-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 380px);
+  gap: 14px;
+  align-items: start;
+}
+:is(#view-craft, #view-storage) .craft-browser { min-width: 0; }
+
+:is(#view-craft, #view-storage) .craft-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+:is(#view-craft, #view-storage) .craft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 104px;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+:is(#view-craft, #view-storage) .craft-card:hover { border-color: var(--line-strong); box-shadow: 0 8px 20px -18px #15152255; }
+:is(#view-craft, #view-storage) .craft-card[data-active="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 8px 20px -18px #bd354b55; }
+:is(#view-craft, #view-storage) .craft-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+:is(#view-craft, #view-storage) .craft-card-icon { width: 38px; height: 38px; border-radius: 9px; object-fit: contain; background: color-mix(in srgb, var(--ink) 6%, transparent); flex: none; }
+:is(#view-craft, #view-storage) .craft-card-heading { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+:is(#view-craft, #view-storage) .craft-card-title { font-size: 13.5px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+:is(#view-craft, #view-storage) .craft-card-facility { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#view-craft, #view-storage) .craft-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+:is(#view-craft, #view-storage) .craft-card-stats { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+:is(#view-craft, #view-storage) .craft-state { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 10.5px; line-height: 1.7; }
+:is(#view-craft, #view-storage) .craft-state.is-short { background: var(--accent-soft); color: var(--accent); }
+
+:is(#view-craft, #view-storage) .craft-icon-fallback {
+  display: inline-grid;
+  place-items: center;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+}
+:is(#view-craft, #view-storage) .craft-row-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+:is(#view-craft, #view-storage) .craft-row-title { font-weight: 600; line-height: 1.35; }
+:is(#view-craft, #view-storage) .craft-row-sub { font-size: 11px; color: var(--muted); }
+:is(#view-craft, #view-storage) .craft-row-facility { color: var(--muted); font-size: 12.5px; }
+:is(#view-craft, #view-storage) .craft-table-wrap th:first-child { width: 42%; }
+:is(#view-craft, #view-storage) .craft-table-wrap th:nth-child(2) { width: 26%; }
+:is(#view-craft, #view-storage) .craft-table-wrap .data-table tbody tr[data-active="true"] .craft-row-title { color: var(--accent); }
+
+:is(#view-craft, #view-storage) .craft-detail {
+  position: sticky;
+  top: 14px;
+  max-height: calc(100dvh - 280px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+:is(#view-craft, #view-storage) .craft-detail-empty { min-height: 280px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 12px 6px; }
+:is(#view-craft, #view-storage) .craft-detail-empty h2 { font-size: 18px; }
+:is(#view-craft, #view-storage) .craft-detail-kicker { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; color: var(--accent); }
+:is(#view-craft, #view-storage) .craft-detail-head { display: flex; align-items: flex-start; gap: 12px; }
+:is(#view-craft, #view-storage) .craft-detail-icon { width: 56px; height: 56px; border-radius: 13px; object-fit: contain; background: color-mix(in srgb, var(--ink) 6%, transparent); flex: none; }
+:is(#view-craft, #view-storage) .craft-detail-head-copy { min-width: 0; }
+:is(#view-craft, #view-storage) .craft-detail-title { margin: 2px 0 7px; font-size: 20px; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+:is(#view-craft, #view-storage) .craft-detail-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+:is(#view-craft, #view-storage) .craft-detail-tag { padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 11px; line-height: 1.65; }
+:is(#view-craft, #view-storage) .craft-detail-tag.is-quiet { background: transparent; border: 1px solid var(--line); }
+
+:is(#view-craft, #view-storage) .craft-detail-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 14px 0 2px; }
+:is(#view-craft, #view-storage) .craft-detail-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 9px; border-radius: 10px; background: var(--bg); }
+:is(#view-craft, #view-storage) .craft-detail-stat-label { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+:is(#view-craft, #view-storage) .craft-detail-stat-value { font-size: 14px; font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+:is(#view-craft, #view-storage) .craft-detail-stat:nth-child(4) .craft-detail-stat-value { color: var(--accent); }
+
+:is(#view-craft, #view-storage) .craft-detail-section { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+:is(#view-craft, #view-storage) .craft-detail-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+:is(#view-craft, #view-storage) .craft-detail-section h3 { font-size: 13px; }
+:is(#view-craft, #view-storage) .craft-detail-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
+:is(#view-craft, #view-storage) .craft-detail-empty-line { padding: 7px 0; font-size: 12.5px; color: var(--muted); }
+:is(#view-craft, #view-storage) .craft-detail-desc { font-size: 12.5px; line-height: 1.65; color: var(--ink); }
+:is(#view-craft, #view-storage) .craft-detail-desc + .craft-detail-desc { margin-top: 7px; }
+:is(#view-craft, #view-storage) .craft-detail-desc.is-special { padding-left: 9px; border-left: 2px solid var(--line); color: var(--muted); font-size: 12px; }
+
+:is(#view-craft, #view-storage) .craft-mat-row,
+:is(#view-craft, #view-storage) .craft-use-row { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+:is(#view-craft, #view-storage) .craft-mat-row:last-child,
+:is(#view-craft, #view-storage) .craft-use-row:last-child { border-bottom: 0; }
+:is(#view-craft, #view-storage) .craft-mat-icon,
+:is(#view-craft, #view-storage) .craft-use-icon { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; background: color-mix(in srgb, var(--ink) 6%, transparent); flex: none; }
+:is(#view-craft, #view-storage) .craft-mat-copy,
+:is(#view-craft, #view-storage) .craft-use-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+:is(#view-craft, #view-storage) .craft-mat-name,
+:is(#view-craft, #view-storage) .craft-use-name { font-size: 12.5px; font-weight: 550; overflow-wrap: anywhere; }
+:is(#view-craft, #view-storage) .craft-mat-sub,
+:is(#view-craft, #view-storage) .craft-use-sub { font-size: 10.5px; color: var(--muted); }
+:is(#view-craft, #view-storage) .craft-mat-count { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(#view-craft, #view-storage) .craft-mat-count b { color: var(--ink); font-weight: 650; }
+:is(#view-craft, #view-storage) .craft-mat-row.is-short .craft-mat-sub,
+:is(#view-craft, #view-storage) .craft-mat-row.is-short .craft-mat-count,
+:is(#view-craft, #view-storage) .craft-mat-row.is-short .craft-mat-count b { color: var(--accent); }
+:is(#view-craft, #view-storage) .craft-use-qty { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+:is(#view-craft, #view-storage) .craft-use-state { flex: none; min-width: 34px; text-align: right; font-size: 11px; color: var(--muted); }
+:is(#view-craft, #view-storage) .craft-use-state.is-short { color: var(--accent); }
+:is(#view-craft, #view-storage) .craft-use-state.is-cook { min-width: 0; padding: 2px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); font-weight: 500; }
+
+@media (max-width: 1180px) {
+  :is(#view-craft, #view-storage) .craft-layout { grid-template-columns: minmax(0, 1fr) 320px; }
+  :is(#view-craft, #view-storage) .craft-card-grid { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); }
+}
+@media (max-width: 900px) {
+  :is(#view-craft, #view-storage) .craft-layout { grid-template-columns: minmax(0, 1fr); }
+  :is(#view-craft, #view-storage) .craft-detail { position: static; max-height: none; }
+}
+@media (max-width: 760px) {
+  :is(#view-craft, #view-storage) .craft-hero { align-items: flex-start; flex-direction: column; gap: 10px; }
+  :is(#view-craft, #view-storage) .craft-search { width: 100%; flex: 1 1 auto; }
+  :is(#view-craft, #view-storage) .craft-summary { flex-wrap: wrap; gap: 8px 12px; }
+  :is(#view-craft, #view-storage) .craft-stat + .craft-stat { padding-left: 12px; }
+  :is(#view-craft, #view-storage) .craft-stat-note { display: none; }
+  :is(#view-craft, #view-storage) .craft-toolbar { flex-wrap: wrap; }
+  :is(#view-craft, #view-storage) .craft-facility-chips { flex-basis: 100%; }
+}
+
+/* 点击上下游后的目标提示与详情切换动效 */
+:is(#view-craft, #view-storage) .craft-card {
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+:is(#view-craft, #view-storage) .craft-card:active { transform: scale(.985); }
+:is(#view-craft, #view-storage) .craft-card[data-active="true"] { transform: translateY(-1px); }
+:is(#view-craft, #view-storage) .craft-card.is-jump { animation: craft-jump 520ms ease both; }
+:is(#view-craft, #view-storage) .craft-use-row.is-link,
+:is(#view-craft, #view-storage) .craft-mat-row.is-link {
+  margin-inline: -7px;
+  padding-inline: 7px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+:is(#view-craft, #view-storage) .craft-use-row.is-link:hover,
+:is(#view-craft, #view-storage) .craft-mat-row.is-link:hover { background: color-mix(in srgb, var(--accent-soft) 58%, transparent); }
+:is(#view-craft, #view-storage) .craft-use-row.is-link:active,
+:is(#view-craft, #view-storage) .craft-mat-row.is-link:active { transform: scale(.992); }
+:is(#view-craft, #view-storage) .craft-use-row.is-link .craft-use-name,
+:is(#view-craft, #view-storage) .craft-mat-row.is-link .craft-mat-name { color: var(--ink); }
+:is(#view-craft, #view-storage) .craft-use-row.is-link:hover .craft-use-name,
+:is(#view-craft, #view-storage) .craft-mat-row.is-link:hover .craft-mat-name { color: var(--accent); }
+
+:is(#view-craft, #view-storage) .craft-detail.is-swapping > * {
+  animation: craft-detail-swap 220ms cubic-bezier(.2,.8,.2,1) both;
+}
+:is(#view-craft, #view-storage) .craft-detail.is-swapping > *:nth-child(2) { animation-delay: 18ms; }
+:is(#view-craft, #view-storage) .craft-detail.is-swapping > *:nth-child(3) { animation-delay: 34ms; }
+:is(#view-craft, #view-storage) .craft-detail.is-swapping > *:nth-child(4) { animation-delay: 50ms; }
+
+@keyframes craft-detail-swap {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes craft-jump {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 34%, transparent); }
+  55% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+:is(#view-craft, #view-storage) .craft-table-wrap tbody tr.is-jump td {
+  animation: craft-row-jump 520ms ease both;
+}
+@keyframes craft-row-jump {
+  0% { background: color-mix(in srgb, var(--accent-soft) 92%, transparent); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#view-craft, #view-storage) .craft-card,
+  :is(#view-craft, #view-storage) .craft-use-row.is-link,
+  :is(#view-craft, #view-storage) .craft-mat-row.is-link { transition: none; }
+  :is(#view-craft, #view-storage) .craft-card.is-jump,
+  :is(#view-craft, #view-storage) .craft-detail.is-swapping > * { animation: none; }
+  :is(#view-craft, #view-storage) .craft-table-wrap tbody tr.is-jump td { animation: none; }
+}
+
+/* 仓库页：沿用加工的卡片/列表 + 常驻详情结构 */
+#view-storage .craft-card { min-height: 96px; }
+#view-storage .storage-card-count { flex: none; font-size: 12px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+#view-storage .storage-card-usage { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+#view-storage .storage-card-group { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 10.5px; line-height: 1.7; }
+#view-storage .storage-table-wrap th:first-child { width: 36%; }
+#view-storage .storage-table-wrap th:nth-child(2) { width: 14%; }
+#view-storage .storage-table-wrap th:nth-child(3) { width: 12%; }
+#view-storage .storage-detail-desc { white-space: pre-line; }
+#view-storage .storage-detail-usage { font-size: 12.5px; line-height: 1.6; color: var(--ink); }

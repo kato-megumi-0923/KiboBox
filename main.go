@@ -135,6 +135,11 @@ func main() {
 	mygo.Bind(WindowSettings{})
 	mygo.Bind(SettingsService{})
 	mygo.Bind(InventoryService{})
+	mygo.Bind(DataSourceService{})
+	// 启动时先找一次游戏数据：找到就静默写进设置，找不到保持离线模式，不阻塞窗口。
+	if _, err := probeDataSource(true); err != nil {
+		log.Printf("数据源检测失败: %v", err)
+	}
 	// 置顶是窗口自己的状态，必须在 NewWindow 之前读出来，否则启动那一下要先被别的窗口压住。
 	pinned := readAlwaysOnTop()
 	mygo.App.WhenReady(func() {

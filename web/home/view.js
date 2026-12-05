@@ -41,6 +41,57 @@
     ], { duration: PANE_MOTION, easing: PANE_EASE }));
   }
 
+  let paneSurfaceTransition = null;
+  let paneSurfaceSerial = 0;
+  const paneSurfaceOwners = new WeakMap();
+
+  // 家园页内部的收益 / 作物 / 规划也走同一套转场：
+  // 旧 pane 淡出，新 pane 按方向滑入，不再只是“换一下内容”。
+  function swapPane(oldNode, nextNode, update, direction) {
+    if (!oldNode || !nextNode || oldNode === nextNode ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        !document.startViewTransition) {
+      update();
+      enterPane(nextNode, direction);
+      return;
+    }
+    paneSurfaceTransition?.skipTransition?.();
+    const root = document.documentElement;
+    const token = ++paneSurfaceSerial;
+    let transition;
+    const cleanup = () => {
+      if (paneSurfaceOwners.get(oldNode) === token) {
+        oldNode.style.removeProperty("view-transition-name");
+        paneSurfaceOwners.delete(oldNode);
+      }
+      if (paneSurfaceOwners.get(nextNode) === token) {
+        nextNode.style.removeProperty("view-transition-name");
+        paneSurfaceOwners.delete(nextNode);
+      }
+      if (token === paneSurfaceSerial) {
+        if (root.dataset.swapDirection) delete root.dataset.swapDirection;
+        if (paneSurfaceTransition === transition) paneSurfaceTransition = null;
+      }
+    };
+    paneEntrances.get(oldNode)?.cancel();
+    paneEntrances.get(nextNode)?.cancel();
+    oldNode.style.viewTransitionName = "inner-page";
+    nextNode.style.viewTransitionName = "inner-page";
+    paneSurfaceOwners.set(oldNode, token);
+    paneSurfaceOwners.set(nextNode, token);
+    root.dataset.swapDirection = direction >= 0 ? "forward" : "back";
+    try {
+      transition = document.startViewTransition(() => update());
+    } catch {
+      cleanup();
+      update();
+      enterPane(nextNode, direction);
+      return;
+    }
+    paneSurfaceTransition = transition;
+    Promise.resolve(transition.finished).catch(() => {}).finally(cleanup);
+  }
+
   function resetPaneScroll(node) {
     for (let parent = node?.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
       if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight) {
@@ -52,21 +103,27 @@
 
   function switchTab(next) {
     const previous = tab;
+    const oldPane = activePane();
     tab = next;
     // 料理详情只属于收益页，切走就收起。
     if (next !== "income") closeRecipe();
     for (const button of $("home-tabs").querySelectorAll("[data-tab]")) {
       button.setAttribute("aria-selected", String(button.dataset.tab === tab));
     }
-    for (const pane of document.querySelectorAll("#view-home [data-pane]")) {
-      pane.hidden = pane.dataset.pane !== tab;
-    }
     syncSegIndicator();
-    renderTab();
+    const nextPane = activePane();
+    const applyPane = () => {
+      for (const pane of document.querySelectorAll("#view-home [data-pane]")) {
+        pane.hidden = pane.dataset.pane !== tab;
+      }
+      renderTab();
+      resetPaneScroll(nextPane);
+    };
     if (previous !== next) {
-      const pane = activePane();
-      resetPaneScroll(pane);
-      enterPane(pane, Math.sign(PANES_ORDER.indexOf(next) - PANES_ORDER.indexOf(previous)));
+      const direction = Math.sign(PANES_ORDER.indexOf(next) - PANES_ORDER.indexOf(previous));
+      swapPane(oldPane, nextPane, applyPane, direction);
+    } else {
+      applyPane();
     }
   }
 
@@ -735,6 +792,32 @@
     renderTab();
     E.saveSettings();
   }
+
+  function openDishById(id) {
+    if (!E.raw || !Array.isArray(E.raw.foods)) return false;
+    const food = E.raw.foods.find((candidate) => String(candidate.id) === String(id));
+    if (!food) return false;
+    // 从加工/仓库跳进来时先回到收益页并把筛选放宽，保证目标料理在列表里可见。
+    state.tierFilter = "all";
+    foodFilter = "all";
+    const tier = $("home-tier");
+    if (tier) tier.value = "all";
+    const search = $("home-search");
+    if (search) search.value = "";
+    for (const chip of document.querySelectorAll("#home-food-filter [data-value]")) {
+      chip.setAttribute("aria-pressed", String(chip.dataset.value === "all"));
+    }
+    switchTab("income");
+    renderIncome();
+    openRecipe(food, 10, false);
+    setTimeout(() => {
+      const row = document.querySelector(`#home-food-rows tr[data-id="${food.id}"]`);
+      if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 60);
+    return true;
+  }
+
+  window.HomeCookingPage = { openDishById };
 
   async function boot() {
     if (booted) return;
