@@ -85,6 +85,9 @@
     const set = new Set();
     for (const food of E.foods) for (const tag of food.marketTags || []) set.add(tag);
     for (const seed of E.seeds) for (const tag of seed.marketTags || []) set.add(tag);
+    // 接口有时会给出料理/种子都用不到的标签（例如材料类「动物素材」），也要能看见并调倍率。
+    for (const tag of Object.keys(state.marketBoosts || {})) set.add(tag);
+    for (const tag of state.todayMarketTags || []) set.add(tag);
     return Array.from(set).sort();
   }
 
@@ -570,9 +573,12 @@
     $("home-market-sync").addEventListener("click", syncMarket);
     $("home-market-clear").addEventListener("click", () => {
       state.marketBoosts = {};
+      state.onlineMarketPrices = {};
       headerRefresh();
       renderMarket();
       E.saveSettings();
+      $("home-market-status").hidden = false;
+      $("home-market-status").textContent = "已清空行情加成与精确售价，按基础价计算。";
     });
 
     $("home-plan-run").addEventListener("click", () => renderPlan(true));
@@ -598,23 +604,34 @@
       status.textContent = "当前不在桌面宿主里，无法联网同步。";
       return;
     }
-    status.textContent = "正在同步…";
+    const button = $("home-market-sync");
+    button.disabled = true;
+    status.textContent = "正在从星原档案室同步今日实时行情…";
     try {
       const result = await window.mygo.call("InventoryService.SyncOnlineMarket");
-      const tags = (result && (result.tags || result.Tags)) || [];
-      const date = (result && (result.date || result.Date)) || "";
-      if (tags.length) {
-        state.marketBoosts = {};
-        for (const tag of tags) state.marketBoosts[tag] = 1.35;
-        state.todayMarketTags = tags;
-        state.marketDate = date || new Date().toISOString().slice(0, 10);
-        state.usingTomorrowMarket = false;
-      }
+      // Go 侧返回 OnlineMarketResult：date / defaultMult / todayTags / tomorrowTags / itemPrices
+      const today = result.todayTags || [];
+      const tomorrow = result.tomorrowTags || [];
+      const mult = Number(result.defaultMult) || 1.35;
+      state.todayMarketTags = today;
+      state.tomorrowMarketTags = tomorrow;
+      state.marketDate = result.date || new Date().toISOString().slice(0, 10);
+      state.onlineMarketPrices = result.itemPrices || {};
+      const tags = state.usingTomorrowMarket ? tomorrow : today;
+      const boosts = {};
+      for (const tag of tags) boosts[tag] = Number(mult.toFixed(2));
+      state.marketBoosts = boosts;
       headerRefresh();
       renderMarket();
-      status.textContent = tags.length ? `同步到 ${tags.length} 个加成标签` : "接口没有返回加成标签";
+      E.saveSettings();
+      const exact = Object.keys(state.onlineMarketPrices).length;
+      status.textContent = tags.length
+        ? `已同步 ${state.marketDate}：${tags.join("、")}（×${mult}，精确售价 ${exact} 条）`
+        : `已同步 ${state.marketDate}，但接口没有返回加成标签`;
     } catch (error) {
-      status.textContent = `同步失败：${error && error.message ? error.message : error}`;
+      status.textContent = `同步失败：${error && error.message ? error.message : error}（可改用截图导入）`;
+    } finally {
+      button.disabled = false;
     }
   }
 

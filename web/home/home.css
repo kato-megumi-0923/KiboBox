@@ -210,6 +210,8 @@ html[data-theme="dark"] #view-home {
 
 #view-home .btn:active { scale: 0.96; }
 
+#view-home .btn:disabled { opacity: 0.55; cursor: default; scale: 1; }
+
 #view-home .btn:hover { border-color: var(--accent); color: var(--accent); }
 
 #view-home .btn.primary {
