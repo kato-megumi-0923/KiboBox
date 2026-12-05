@@ -39,21 +39,15 @@ html[data-theme="dark"] #view-home {
 
 #view-home .home-page { display: flex; flex-direction: column; gap: 16px; }
 
-/* 换子页时内容轻微上浮淡入，和「我的奇波」的页面进场同一套时长 */
-@keyframes home-pane-in {
-  from { opacity: 0.4; transform: translate3d(0, 6px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
+/* 换子页时内容横向滑入 + 淡入，方向和「我的奇波」的一级页切换一致；
+   位移交给 view.js 的 enterPane() 用 Web Animations 驱动，这里只留布局。 */
 #view-home .pane:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  animation: home-pane-in 230ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #view-home .pane:not([hidden]) { animation: none; }
   #view-home .seg-indicator { transition: none; }
 }
 

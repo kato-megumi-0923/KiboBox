@@ -21,11 +21,37 @@
     return ["", "普通 · 1星", "优质 · 2星", "卓越 · 3星", "完美 · 4星", "臻品 · 5星"][level] || "";
   }
 
+  const PANES_ORDER = ["income", "crops", "plan", "jobs", "inventory"];
+  const PANE_EASE = "cubic-bezier(.22, 1, .36, 1)";
+  const PANE_MOTION = 230;
+  const paneEntrances = new WeakMap();
+
   function activePane() {
     return document.querySelector(`[data-pane="${tab}"]`);
   }
 
+  // 和「我的奇波」一级页切换同一套：按方向横向滑 16px 进来，透明度 0.28 → 1。
+  function enterPane(node, direction) {
+    if (!node || !direction) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    paneEntrances.get(node)?.cancel();
+    paneEntrances.set(node, node.animate([
+      { opacity: 0.28, transform: `translate3d(${16 * direction}px, 0, 0)` },
+      { opacity: 1, transform: "translate3d(0, 0, 0)" },
+    ], { duration: PANE_MOTION, easing: PANE_EASE }));
+  }
+
+  function resetPaneScroll(node) {
+    for (let parent = node?.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight) {
+        parent.scrollTo(0, 0);
+        return;
+      }
+    }
+  }
+
   function switchTab(next) {
+    const previous = tab;
     tab = next;
     for (const button of $("home-tabs").querySelectorAll("[data-tab]")) {
       button.setAttribute("aria-selected", String(button.dataset.tab === tab));
@@ -35,6 +61,11 @@
     }
     syncSegIndicator();
     renderTab();
+    if (previous !== next) {
+      const pane = activePane();
+      resetPaneScroll(pane);
+      enterPane(pane, Math.sign(PANES_ORDER.indexOf(next) - PANES_ORDER.indexOf(previous)));
+    }
   }
 
   // 分段导航的选中块滑动，和「我的奇波」的 tab-indicator 用同一套位移与缓动。
