@@ -33,9 +33,13 @@
 body { margin: 0; font-size: 14px; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 button, input, select { font: inherit; color: inherit; }
 button, select { cursor: pointer; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+:root[data-input="keyboard"] :is(button, a, input, select, summary):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--ink) 48%, transparent); outline-offset: 3px;
 }
+/* 鼠标操作一律不出焦点框；只有 Tab 进入键盘模式后才画。 */
+:root:not([data-input="keyboard"]) :focus-visible { outline: none !important; }
+:root:not([data-input="keyboard"]) :is(.pets-menu-option, .filter-multi .option-row):has(input:focus-visible),
+:root:not([data-input="keyboard"]) .settings-segmented input:focus-visible + span { outline: none !important; }
 button:disabled { cursor: default; opacity: .35; }
 a { color: var(--accent); text-underline-offset: 4px; }
 .shell { min-width: 0; padding-inline: 36px; overflow: auto; scrollbar-gutter: stable; }

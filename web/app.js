@@ -14,6 +14,15 @@ const strengthModes = { duel: "奇波对决", coop: "协战" };
 const tierOrder = { T0: 0, T1: 1 };
 const defaultLayout = () => facets.map(name => ({ name, visible: true }));
 const layoutKey = "kibobox.filter-layout";
+
+// 焦点框只在键盘导航时出现：鼠标按下立刻切到 pointer，按 Tab 再切回 keyboard。
+(() => {
+  const root = document.documentElement;
+  document.addEventListener("pointerdown", () => { root.dataset.input = "pointer"; }, true);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Tab") root.dataset.input = "keyboard";
+  }, true);
+})();
 const iconKey = "kibobox.icon";
 const themeKey = "kibobox.theme";
 const iconVariants = new Set(["brand", "500609", "500610", "500611"]);
