@@ -21,7 +21,7 @@
     return ["", "普通 · 1星", "优质 · 2星", "卓越 · 3星", "完美 · 4星", "臻品 · 5星"][level] || "";
   }
 
-  const PANES_ORDER = ["income", "crops", "plan", "jobs", "inventory"];
+  const PANES_ORDER = ["income", "crops", "plan", "inventory"];
   const PANE_EASE = "cubic-bezier(.22, 1, .36, 1)";
   const PANE_MOTION = 230;
   const paneEntrances = new WeakMap();
@@ -450,82 +450,6 @@
     renderIncome();
   }
 
-  // —— 派工 ——
-  const LABOR_NAMES = { "1": "燃火", "2": "手工", "3": "伐木", "4": "元素", "5": "耕作", "6": "浇水", "7": "采矿", "9": "照料", "11": "锻造" };
-  let jobsRows = null;
-  let jobsMeta = null;
-  let jobsModeReady = false;
-
-  function paintJobs() {
-    const body = $("home-jobs-body");
-    if (!jobsRows) return;
-    const mode = $("home-jobs-mode")?.querySelector('[aria-selected="true"]')?.dataset.jobmode || "home";
-    const rows = jobsRows.filter((row) => (mode === "ranch" ? row.job.group === 2 : row.job.group !== 2));
-    body.replaceChildren();
-    for (const { pet, job } of rows) {
-      const labs = (Array.isArray(pet.labor_info) ? pet.labor_info : [pet.labor_info])
-        .filter(Boolean)
-        .map((info) => ({ name: LABOR_NAMES[String(info.laborId)] || jobsMeta.names[String(info.laborId)] || `工种${info.laborId}`, grade: Number(info.laborGrade) || 0 }))
-        .sort((a, b) => b.grade - a.grade);
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td><span class="strong">${pet.name}</span></td>
-        <td>Lv.${pet.lv || "-"}</td>
-        <td><span class="pill ${mode === "ranch" ? "" : "pill-market"}">${job.place}</span></td>
-        <td><div class="row job-labor">${labs.length ? labs.map((l) => `<span class="pill">${l.name} ${l.grade}</span>`).join("") : '<span class="sub">—</span>'}</div></td>`;
-      body.appendChild(tr);
-    }
-    $("home-jobs-empty").hidden = rows.length > 0;
-    if (!rows.length) $("home-jobs-empty").textContent = mode === "ranch" ? "牧场里没有奇波" : "家园工位上没有奇波";
-    const hub = jobsRows.filter((row) => row.job.group !== 2).length;
-    const ranch = jobsRows.length - hub;
-    $("home-jobs-summary").textContent = mode === "ranch"
-      ? `牧场 ${ranch} 只 · 按区块排列`
-      : `劳作 ${hub} 只 · 家园工位 ${jobsMeta.used}/${jobsMeta.limit}`;
-    // 首次进页把选中块直接摆到位，之后走 240ms 滑动。
-    syncSegIndicator(!jobsModeReady, $("home-jobs-mode"), '[data-jobmode][aria-selected="true"]');
-    jobsModeReady = true;
-  }
-
-  async function renderJobs(force = false) {
-    if (!window.mygo || !window.mygo.call) {
-      $("home-jobs-empty").hidden = false;
-      return;
-    }
-    if (jobsRows && !force) { paintJobs(); return; }
-    $("home-jobs-body").innerHTML = '<tr><td colspan="4" class="sub">正在读取奇波快照…</td></tr>';
-    try {
-      const snapshot = await window.mygo.call("PetLibrary.LoadCache");
-      const data = (snapshot && (snapshot.data || snapshot.Data)) || snapshot || {};
-      const pets = data.pets || [];
-      const names = { ...LABOR_NAMES, ...(data.labor_names || {}) };
-      const builds = data.build_names || {};
-      const stationed = new Set((data.home_hub_pet_guids || []).map(String));
-      // 这一页只回答「谁现在在岗、在哪、什么工种」，不排名也不给推荐。
-      const jobOf = (pet) => {
-        if (Number(pet.ranch_block_id) > 0) {
-          const role = { harvest: "牧场采集", product: "牧场产出" }[pet.ranch_role] || "牧场";
-          return { place: `${role} · ${pet.ranch_block_id} 区`, group: 2 };
-        }
-        const build = builds[String(pet.work_build_id)] || "";
-        return { place: build || "家园 · 空位", group: build ? 0 : 1 };
-      };
-      jobsMeta = { names, used: Number(data.home_stationed_count) || 0, limit: Number(data.home_stationed_limit) || 0 };
-      jobsRows = pets
-        .filter((pet) => pet.in_home_hub === true || Number(pet.ranch_block_id) > 0 || stationed.has(String(pet.guid)))
-        .map((pet) => ({ pet, job: jobOf(pet) }))
-        .sort((a, b) => a.job.group - b.job.group
-          || a.job.place.localeCompare(b.job.place, "zh")
-          || Number(b.pet.lv || 0) - Number(a.pet.lv || 0));
-      paintJobs();
-    } catch (error) {
-      jobsRows = null;
-      $("home-jobs-body").replaceChildren();
-      $("home-jobs-empty").hidden = false;
-      $("home-jobs-empty").textContent = `读取失败：${error && error.message ? error.message : error}`;
-    }
-  }
-
   // —— 渲染入口 ——
   function renderTab() {
     if (tab === "income") renderIncome();
@@ -534,8 +458,7 @@
       // 行情已经并进推荐页，同一次切换把三块一起刷新。
       renderMarket();
       renderPlan();
-    } else if (tab === "jobs") renderJobs();
-    else if (tab === "inventory") renderInventory();
+    } else if (tab === "inventory") renderInventory();
   }
 
   // —— 事件 ——
@@ -626,20 +549,6 @@
     });
 
     $("home-plan-run").addEventListener("click", () => renderPlan(true));
-    $("home-jobs-refresh").addEventListener("click", () => renderJobs(true));
-    $("home-jobs-mode").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-jobmode]");
-      if (!button) return;
-      const modeSelector = '[data-jobmode][aria-selected="true"]';
-      const previousMode = $("home-jobs-mode").querySelector(modeSelector)?.dataset.jobmode || "home";
-      if (previousMode === button.dataset.jobmode) return;
-      for (const tab of $("home-jobs-mode").querySelectorAll("[data-jobmode]")) {
-        tab.setAttribute("aria-selected", String(tab === button));
-      }
-      syncSegIndicator(false, $("home-jobs-mode"), modeSelector);
-      paintJobs();
-      enterPane($("home-jobs-table-wrap"), button.dataset.jobmode === "ranch" ? 1 : -1);
-    });
     for (const id of ["home-plan-stock", "home-plan-shop-seeds", "home-plan-aux", "home-plan-boosted"]) {
       $(id).addEventListener("change", () => renderPlan(true));
     }

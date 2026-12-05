@@ -466,10 +466,6 @@ html[data-theme="dark"] #view-home {
   color: var(--ink);
 }
 
-/* 派工：只列在岗，表格一行一只 */
-#view-home .job-labor { gap: 4px; }
-#view-home .job-labor .pill { font-size: 11px; }
-
 /* 弹层 */
 #view-home dialog {
   border: 1px solid var(--line);
@@ -528,6 +524,4 @@ html[data-theme="dark"] #view-home {
   #view-home .home-hero-hint { text-align: left; }
 }
 
-/* 派工二级分组：劳作 / 牧场 */
-#view-home .seg.compact { padding: 3px 3px; }
-#view-home .seg.compact button { font-size: 12.5px; padding: 5px 12px; }
+
