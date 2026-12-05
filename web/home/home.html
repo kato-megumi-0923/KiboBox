@@ -12,6 +12,7 @@
     <button type="button" role="tab" data-tab="crops" aria-selected="false">作物与种子</button>
     <button type="button" role="tab" data-tab="market" aria-selected="false">行商</button>
     <button type="button" role="tab" data-tab="plan" aria-selected="false">推荐</button>
+    <button type="button" role="tab" data-tab="jobs" aria-selected="false">派工</button>
     <button type="button" role="tab" data-tab="inventory" aria-selected="false">库存</button>
   </div>
 
@@ -160,6 +161,29 @@
       </article>
     </div>
     <p class="sub next-section">推荐按「单位田·时收益」贪心排产，受地块剩余时间、每日买种上限和库存约束；出现截断时只排得下一部分。</p>
+  </section>
+
+  <section class="pane" data-pane="jobs" hidden>
+    <div class="section-head">
+      <div>
+        <h2>奇波派工</h2>
+        <p class="sub" id="home-jobs-summary">按个体工种评分排列已拥有的奇波</p>
+      </div>
+      <div class="row">
+        <label class="field" for="home-jobs-labor">工种
+          <select id="home-jobs-labor">
+            <option value="5">耕作</option>
+            <option value="6">浇水</option>
+            <option value="7">采矿</option>
+            <option value="9">照料</option>
+          </select>
+        </label>
+        <button class="btn" type="button" id="home-jobs-refresh">刷新</button>
+      </div>
+    </div>
+    <p class="notice">个体评分换算成百分比加成的口径还没核实，这里只做比较，不自动写进「奇波与科技」；要试算请在上方手填。</p>
+    <div class="jobs-grid" id="home-jobs-grid"></div>
+    <p class="notice" id="home-jobs-empty" hidden>读不到奇波快照，先在「我的奇波」页刷新一次数据。</p>
   </section>
 
   <section class="pane" data-pane="inventory" hidden>

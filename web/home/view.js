@@ -401,12 +401,68 @@
     renderIncome();
   }
 
+  // —— 派工 ——
+  const LABOR_NAMES = { "1": "燃火", "2": "手工", "3": "伐木", "4": "元素", "5": "耕作", "6": "浇水", "7": "采矿", "9": "照料", "11": "锻造" };
+  let jobsLoaded = false;
+
+  async function renderJobs(force = false) {
+    const grid = $("home-jobs-grid");
+    if (!window.mygo || !window.mygo.call) {
+      $("home-jobs-empty").hidden = false;
+      return;
+    }
+    if (jobsLoaded && !force) return;
+    grid.textContent = "正在读取奇波快照…";
+    try {
+      const snapshot = await window.mygo.call("PetLibrary.LoadCache");
+      const data = (snapshot && (snapshot.data || snapshot.Data)) || snapshot || {};
+      const pets = data.pets || [];
+      const names = { ...LABOR_NAMES, ...(data.labor_names || {}) };
+      const stationed = new Set((data.home_hub_pet_guids || []).map(String));
+      const laborId = $("home-jobs-labor").value;
+      const laborOf = (pet) => {
+        const info = pet.labor_info;
+        if (!info) return null;
+        const list = Array.isArray(info) ? info : [info];
+        return list.find((entry) => String(entry.laborId) === laborId) || null;
+      };
+      const rows = pets
+        .map((pet) => {
+          const info = laborOf(pet);
+          return info ? { pet, grade: Number(info.laborGrade) || 0 } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.grade - a.grade)
+        .slice(0, 18);
+      grid.replaceChildren();
+      for (const row of rows) {
+        const card = document.createElement("article");
+        card.className = "job-card";
+        const onDuty = stationed.has(String(row.pet.guid));
+        card.innerHTML = `
+          <div class="dish-name">${row.pet.name}</div>
+          <div class="sub">${names[laborId] || "工种"} ${row.grade} · Lv.${row.pet.lv || "-"}</div>
+          <span class="pill ${onDuty ? "pill-market" : ""}">${onDuty ? "家园在岗" : "仓库"}</span>`;
+        grid.appendChild(card);
+      }
+      $("home-jobs-empty").hidden = rows.length > 0;
+      if (!rows.length) $("home-jobs-empty").textContent = `没有${names[laborId] || "该工种"}的奇波`;
+      $("home-jobs-summary").textContent = `${names[laborId] || "工种"}评分前 ${rows.length} 名 · 共 ${pets.length} 只`;
+      jobsLoaded = true;
+    } catch (error) {
+      grid.replaceChildren();
+      $("home-jobs-empty").hidden = false;
+      $("home-jobs-empty").textContent = `读取失败：${error && error.message ? error.message : error}`;
+    }
+  }
+
   // —— 渲染入口 ——
   function renderTab() {
     if (tab === "income") renderIncome();
     else if (tab === "crops") renderCrops();
     else if (tab === "market") renderMarket();
     else if (tab === "plan") renderPlan();
+    else if (tab === "jobs") renderJobs();
     else if (tab === "inventory") renderInventory();
   }
 
@@ -490,6 +546,8 @@
     });
 
     $("home-plan-run").addEventListener("click", () => renderPlan(true));
+    $("home-jobs-labor").addEventListener("change", () => renderJobs(true));
+    $("home-jobs-refresh").addEventListener("click", () => renderJobs(true));
     for (const id of ["home-plan-stock", "home-plan-shop-seeds", "home-plan-aux"]) {
       $(id).addEventListener("change", () => renderPlan(true));
     }

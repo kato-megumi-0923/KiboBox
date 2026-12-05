@@ -355,6 +355,24 @@ html[data-theme="dark"] #view-home {
   color: var(--ink);
 }
 
+/* 派工 */
+#view-home .jobs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+#view-home .job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
 /* 弹层 */
 #view-home dialog {
   border: 1px solid var(--line);
