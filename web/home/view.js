@@ -21,7 +21,7 @@
     return ["", "普通 · 1星", "优质 · 2星", "卓越 · 3星", "完美 · 4星", "臻品 · 5星"][level] || "";
   }
 
-  const PANES_ORDER = ["income", "crops", "plan", "inventory"];
+  const PANES_ORDER = ["income", "crops", "plan"];
   const PANE_EASE = "cubic-bezier(.22, 1, .36, 1)";
   const PANE_MOTION = 230;
   const paneEntrances = new WeakMap();
@@ -181,6 +181,34 @@
       state.normalPlots = normal;
       state.fertilePlots = fertile;
       E.saveSettings();
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // 库存同样只读存档：仓库页看到的和收益榜「库存可做」是同一份数据。
+  async function syncInventoryFromSave() {
+    if (!window.mygo || !window.mygo.call) return false;
+    const path = state.inventoryJsonPath;
+    if (!path) return false;
+    try {
+      const raw = await window.mygo.call("InventoryService.ReadInventoryJSON", path);
+      const payload = JSON.parse(raw);
+      const rows = [
+        ...(Array.isArray(payload.items) ? payload.items : []),
+        ...(Array.isArray(payload.seed_warehouse) ? payload.seed_warehouse : []),
+      ];
+      const map = {};
+      for (const row of rows) {
+        const name = row.name;
+        const qty = Number(row.count) || 0;
+        if (!name || qty <= 0) continue;
+        const found = E.itemByName(name);
+        if (found) map[found.id] = (map[found.id] || 0) + qty;
+      }
+      if (!Object.keys(map).length) return false;
+      state.inventory = map;
       return true;
     } catch (error) {
       return false;
@@ -510,48 +538,7 @@
     }
   }
 
-  // —— 库存 ——
-  function renderInventory() {
-    const grid = $("home-inv-rows");
-    grid.replaceChildren();
-    const query = $("home-inv-search").value.trim().toLowerCase();
-    const entries = Object.entries(state.inventory)
-      .filter(([id, qty]) => qty > 0)
-      .map(([id, qty]) => ({ id, qty, item: E.itemById(id) }))
-      .filter((row) => row.item)
-      .filter((row) => !query || row.item.name.toLowerCase().includes(query))
-      .sort((a, b) => b.qty - a.qty);
-    $("home-inv-empty").hidden = entries.length > 0;
-    for (const row of entries) {
-      const cell = document.createElement("label");
-      cell.className = "inv-cell";
-      cell.innerHTML = `<span class="inv-name">${row.item.name}</span>`;
-      const input = document.createElement("input");
-      input.type = "number";
-      input.min = "0";
-      input.step = "1";
-      input.value = String(row.qty);
-      input.addEventListener("change", () => {
-        const qty = Math.max(0, Number(input.value) || 0);
-        state.inventory[row.id] = qty;
-        E.compute();
-        E.saveSettings();
-        renderIncome();
-        if (tab === "inventory") renderInventory();
-      });
-      cell.appendChild(input);
-      grid.appendChild(cell);
-    }
-    $("home-inv-summary").textContent = `${entries.length} 种物品 · 改动会直接影响收益榜与缺料`;
-  }
-
-  function setInventory(map) {
-    state.inventory = map;
-    E.compute();
-    E.saveSettings();
-    renderInventory();
-    renderIncome();
-  }
+  // 库存只看「仓库」页那一份存档，这里不再单独导入或手改。
 
   // —— 渲染入口 ——
   function renderTab() {
@@ -561,7 +548,7 @@
       // 行情已经并进推荐页，同一次切换把三块一起刷新。
       renderMarket();
       renderPlan();
-    } else if (tab === "inventory") renderInventory();
+    }
   }
 
   // —— 事件 ——
@@ -576,9 +563,6 @@
   function bindInner() {
     $("home-production-open").addEventListener("click", openProduction);
     $("home-production-done").addEventListener("click", applyProduction);
-    $("home-inv-import").addEventListener("click", importInventoryJson);
-    $("home-inv-scan").addEventListener("click", importInventoryImage);
-    $("home-inv-clear").addEventListener("click", () => setInventory({}));
 
     $("home-tabs").addEventListener("click", (event) => {
       const button = event.target.closest("[data-tab]");
@@ -591,7 +575,6 @@
     $("home-tier").addEventListener("change", (event) => { state.tierFilter = event.target.value; renderIncome(); });
     $("home-search").addEventListener("input", renderIncome);
     $("home-crop-search").addEventListener("input", renderCrops);
-    $("home-inv-search").addEventListener("input", renderInventory);
 
     $("home-food-filter").addEventListener("click", (event) => {
       const chip = event.target.closest("[data-value]");
@@ -748,77 +731,13 @@
     E.saveSettings();
   }
 
-  async function importInventoryJson() {
-    if (!window.mygo || !window.mygo.call) return;
-    const path = window.prompt("粘贴 inventory.json 的完整路径");
-    if (!path) return;
-    try {
-      const raw = await window.mygo.call("InventoryService.ReadInventoryJSON", path);
-      applyInventoryPayload(JSON.parse(raw));
-    } catch (error) {
-      $("home-inv-status").textContent = `导入失败：${error && error.message ? error.message : error}`;
-    }
-  }
-
-  function importInventoryImage() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.addEventListener("change", async () => {
-      const file = input.files && input.files[0];
-      if (!file || !window.mygo || !window.mygo.call) return;
-      $("home-inv-status").textContent = "正在识别…";
-      const dataUrl = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-      try {
-        const result = await window.mygo.call("InventoryService.RecognizeImage", dataUrl);
-        const items = (result && (result.items || result.Items)) || [];
-        const map = { ...state.inventory };
-        for (const item of items) {
-          const name = item.name || item.Name;
-          const qty = Number(item.qty ?? item.Qty ?? 0);
-          const found = E.itemByName(name);
-          if (found && qty > 0) map[found.id] = (map[found.id] || 0) + qty;
-        }
-        setInventory(map);
-        $("home-inv-status").textContent = `识别到 ${items.length} 项，已并入库存`;
-      } catch (error) {
-        $("home-inv-status").textContent = `识别失败：${error && error.message ? error.message : error}`;
-      }
-    });
-    input.click();
-  }
-
-  function applyInventoryPayload(payload) {
-    if (!payload || typeof payload !== "object") return;
-    const map = {};
-    const source = payload.items || payload.inventory || payload;
-    if (Array.isArray(source)) {
-      for (const row of source) {
-        const name = row.name || row.Name;
-        const qty = Number(row.count ?? row.qty ?? row.Qty ?? 0);
-        const found = E.itemByName(name);
-        if (found && qty > 0) map[found.id] = (map[found.id] || 0) + qty;
-      }
-    } else {
-      for (const [key, value] of Object.entries(source)) {
-        const found = E.itemById(key) || E.itemByName(key);
-        if (found) map[found.id] = Number(value) || 0;
-      }
-    }
-    setInventory(map);
-    $("home-inv-status").textContent = "库存已导入";
-  }
-
   async function boot() {
     if (booted) return;
     booted = true;
     await E.loadData();
     await E.loadSettings();
     await syncPlotsFromSave();
+    await syncInventoryFromSave();
     state.tierFilter = "all";
     syncParams();
     E.compute();

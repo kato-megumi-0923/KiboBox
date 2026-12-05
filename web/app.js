@@ -212,7 +212,7 @@ const petDetailSectionDefs = [
   ["evolution", "进化路线", false],
   ["species", "图鉴资料", false],
 ];
-const pages = ["pets", "catalog", "counter", "home", "mine"];
+const pages = ["pets", "catalog", "home", "craft", "storage"];
 const elementOrder = ["火", "水", "冰", "风", "木", "地", "雷", "光", "暗", "无"];
 const sixDimOrder = ["生命", "攻击", "防御", "暴击率", "破韧值", "超限强度"];
 const petMultiFields = {
@@ -570,7 +570,7 @@ function applyPetCatalog(data) {
 }
 
 function setCatalogSubview(next, animate = true) {
-  const target = next === "guides" ? "guides" : "list";
+  const target = next === "guides" || next === "counter" ? next : "list";
   const changed = catalogSubview !== target;
   catalogSubview = target;
   for (const button of byId("catalog-subnav").querySelectorAll("button[data-subview]")) {
@@ -579,11 +579,16 @@ function setCatalogSubview(next, animate = true) {
   syncTabIndicator(byId("catalog-subnav"));
   byId("catalog-list-panel").hidden = catalogSubview !== "list";
   byId("catalog-guides-panel").hidden = catalogSubview !== "guides";
+  const counterPanel = byId("catalog-counter-panel");
+  if (counterPanel) counterPanel.hidden = catalogSubview !== "counter";
   if (changed) byId("main-content").scrollTo(0, 0);
   if (catalogSubview === "guides") {
     guidesDirty = false;
     renderHomesteadGuides();
     if (changed && animate) enterView(byId("catalog-guides-panel"), { x: 14, opacity: .35, duration: motionSwap });
+  } else if (catalogSubview === "counter") {
+    renderCounter();
+    if (changed && animate) enterView(counterPanel, { x: 14, opacity: .35, duration: motionSwap });
   } else if (changed && animate) {
     enterView(byId("catalog-list-panel"), { x: -14, opacity: .35, duration: motionSwap });
   }
@@ -1618,10 +1623,6 @@ function ensureHomeLoaded() {
     .then((markup) => {
       const view = byId("view-home");
       view.replaceChildren();
-      const style = document.createElement("link");
-      style.rel = "stylesheet";
-      style.href = "./home/home.css";
-      document.head.appendChild(style);
       view.innerHTML = markup;
       const load = (src) =>
         new Promise((resolve) => {
@@ -1648,6 +1649,7 @@ function setPage(name, focus = false) {
   const previous = page;
   page = pages.includes(name) ? name : "catalog";
   if (page === "home") ensureHomeLoaded();
+  if ((page === "craft" || page === "storage") && window.ProductionPage) window.ProductionPage.ensure();
   for (const button of byId("view-tabs").querySelectorAll("[data-view]")) {
     const active = button.dataset.view === page;
     button.setAttribute("aria-pressed", String(active));

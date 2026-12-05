@@ -1,6 +1,6 @@
-/* 家园页样式：按「小玉工具箱」设计规范重写，作用域限定在 #view-home。 */
+/* 家园页样式：按「小玉工具箱」设计规范重写，作用域限定在 :is(#view-home, #view-craft, #view-storage)。 */
 
-#view-home {
+:is(#view-home, #view-craft, #view-storage) {
   --bg: #f4f4f6;
   --card: #ffffff;
   --ink: #1c1c1f;
@@ -21,7 +21,7 @@
   padding-bottom: 48px;
 }
 
-html[data-theme="dark"] #view-home {
+html[data-theme="dark"] :is(#view-home, #view-craft, #view-storage) {
   --bg: #141416;
   --card: #1c1c1f;
   --ink: #ececf1;
@@ -37,49 +37,49 @@ html[data-theme="dark"] #view-home {
   --warn-soft: #372a19;
 }
 
-#view-home .home-page { display: flex; flex-direction: column; gap: 16px; }
+:is(#view-home, #view-craft, #view-storage) .home-page { display: flex; flex-direction: column; gap: 16px; }
 
 /* 收益页选中料理时，正文和详情卡片并排；详情是页面内的一列，不盖在内容上。 */
-#view-home .home-split {
+:is(#view-home, #view-craft, #view-storage) .home-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
 
-#view-home .home-split[data-detail="open"] {
+:is(#view-home, #view-craft, #view-storage) .home-split[data-detail="open"] {
   grid-template-columns: minmax(0, 1fr) clamp(320px, 34vw, 420px);
 }
 
 /* 换子页时内容横向滑入 + 淡入，方向和「我的奇波」的一级页切换一致；
    位移交给 view.js 的 enterPane() 用 Web Animations 驱动，这里只留布局。 */
-#view-home .pane:not([hidden]) {
+:is(#view-home, #view-craft, #view-storage) .pane:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #view-home .seg-indicator { transition: none; }
+  :is(#view-home, #view-craft, #view-storage) .seg-indicator { transition: none; }
 }
 
 /* 键盘焦点不画描边（和用户的桌面习惯保持一致） */
-#view-home :is(button, select, input, textarea, summary, a):focus-visible,
-#view-mine :is(button, select, input, textarea, summary, a):focus-visible,
-#view-home .data-table tbody tr:focus-visible,
-#view-mine .data-table tbody tr:focus-visible,
-#view-home dialog:focus-visible { outline: none; }
+:is(#view-home, #view-craft, #view-storage) :is(button, select, input, textarea, summary, a):focus-visible,
+#view-craft :is(button, select, input, textarea, summary, a):focus-visible,
+:is(#view-home, #view-craft, #view-storage) .data-table tbody tr:focus-visible,
+#view-craft .data-table tbody tr:focus-visible,
+:is(#view-home, #view-craft, #view-storage) dialog:focus-visible { outline: none; }
 
-#view-home h1,
-#view-home h2,
-#view-home h3,
-#view-home p { margin: 0; }
+:is(#view-home, #view-craft, #view-storage) h1,
+:is(#view-home, #view-craft, #view-storage) h2,
+:is(#view-home, #view-craft, #view-storage) h3,
+:is(#view-home, #view-craft, #view-storage) p { margin: 0; }
 
-#view-home h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.01em; }
-#view-home h2 { font-size: 16px; font-weight: 650; }
-#view-home h3 { font-size: 14px; font-weight: 650; }
+:is(#view-home, #view-craft, #view-storage) h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.01em; }
+:is(#view-home, #view-craft, #view-storage) h2 { font-size: 16px; font-weight: 650; }
+:is(#view-home, #view-craft, #view-storage) h3 { font-size: 14px; font-weight: 650; }
 
-#view-home .home-hero {
+:is(#view-home, #view-craft, #view-storage) .home-hero {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -87,17 +87,17 @@ html[data-theme="dark"] #view-home {
   padding-top: 8px;
 }
 
-#view-home .home-hero-hint { max-width: 520px; text-align: right; line-height: 1.6; }
+:is(#view-home, #view-craft, #view-storage) .home-hero-hint { max-width: 520px; text-align: right; line-height: 1.6; }
 
-#view-home .muted { color: var(--muted); }
-#view-home .sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
-#view-home .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#view-home .push { margin-inline-start: auto; }
-#view-home .strong { font-weight: 650; }
-#view-home .accent { color: var(--accent); }
+:is(#view-home, #view-craft, #view-storage) .muted { color: var(--muted); }
+:is(#view-home, #view-craft, #view-storage) .sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
+:is(#view-home, #view-craft, #view-storage) .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(#view-home, #view-craft, #view-storage) .push { margin-inline-start: auto; }
+:is(#view-home, #view-craft, #view-storage) .strong { font-weight: 650; }
+:is(#view-home, #view-craft, #view-storage) .accent { color: var(--accent); }
 
 /* 分段导航 */
-#view-home .seg {
+:is(#view-home, #view-craft, #view-storage) .seg {
   position: relative;
   display: inline-flex;
   gap: 2px;
@@ -111,7 +111,7 @@ html[data-theme="dark"] #view-home {
 }
 
 /* 选中块滑动：和「我的奇波」的 tab-indicator 同一套时长与缓动 */
-#view-home .seg-indicator {
+:is(#view-home, #view-craft, #view-storage) .seg-indicator {
   position: absolute;
   top: 0;
   left: 0;
@@ -124,9 +124,9 @@ html[data-theme="dark"] #view-home {
     height 240ms cubic-bezier(.22, 1, .36, 1);
 }
 
-#view-home .seg-indicator.is-instant { transition: none; }
+:is(#view-home, #view-craft, #view-storage) .seg-indicator.is-instant { transition: none; }
 
-#view-home .seg button {
+:is(#view-home, #view-craft, #view-storage) .seg button {
   position: relative;
   z-index: 1;
   border: 0;
@@ -140,20 +140,20 @@ html[data-theme="dark"] #view-home {
   transition: background-color 150ms ease, color 150ms ease, scale 240ms ease-out;
 }
 
-#view-home .seg button:active { scale: 0.96; }
+:is(#view-home, #view-craft, #view-storage) .seg button:active { scale: 0.96; }
 
-#view-home .seg button[aria-selected="true"] {
+:is(#view-home, #view-craft, #view-storage) .seg button[aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 650;
 }
 
-#view-home .seg.has-indicator button[aria-selected="true"] {
+:is(#view-home, #view-craft, #view-storage) .seg.has-indicator button[aria-selected="true"] {
   background: transparent;
 }
 
 /* 参数条 */
-#view-home .params {
+:is(#view-home, #view-craft, #view-storage) .params {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -164,7 +164,7 @@ html[data-theme="dark"] #view-home {
   border: 1px solid var(--line);
 }
 
-#view-home .field {
+:is(#view-home, #view-craft, #view-storage) .field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -173,9 +173,9 @@ html[data-theme="dark"] #view-home {
   white-space: nowrap;
 }
 
-#view-home .field input,
-#view-home .field select,
-#view-home input.search-field {
+:is(#view-home, #view-craft, #view-storage) .field input,
+:is(#view-home, #view-craft, #view-storage) .field select,
+:is(#view-home, #view-craft, #view-storage) input.search-field {
   font: inherit;
   font-size: 13px;
   color: var(--ink);
@@ -186,9 +186,9 @@ html[data-theme="dark"] #view-home {
   min-width: 62px;
 }
 
-#view-home .field select { padding-right: 22px; }
+:is(#view-home, #view-craft, #view-storage) .field select { padding-right: 22px; }
 
-#view-home input.search-field {
+:is(#view-home, #view-craft, #view-storage) input.search-field {
   font: inherit;
   font-size: 13px;
   color: var(--ink);
@@ -199,9 +199,9 @@ html[data-theme="dark"] #view-home {
   min-width: 220px;
 }
 
-#view-home input.search-field::placeholder { color: var(--muted); }
+:is(#view-home, #view-craft, #view-storage) input.search-field::placeholder { color: var(--muted); }
 
-#view-home .btn {
+:is(#view-home, #view-craft, #view-storage) .btn {
   font: inherit;
   font-size: 13px;
   padding: 7px 14px;
@@ -214,32 +214,32 @@ html[data-theme="dark"] #view-home {
     border-color 150ms ease, scale 240ms ease-out;
 }
 
-#view-home .btn:active { scale: 0.96; }
+:is(#view-home, #view-craft, #view-storage) .btn:active { scale: 0.96; }
 
-#view-home .btn:disabled { opacity: 0.55; cursor: default; scale: 1; }
+:is(#view-home, #view-craft, #view-storage) .btn:disabled { opacity: 0.55; cursor: default; scale: 1; }
 
-#view-home .btn:hover { border-color: var(--accent); color: var(--accent); }
+:is(#view-home, #view-craft, #view-storage) .btn:hover { border-color: var(--accent); color: var(--accent); }
 
-#view-home .btn.primary {
+:is(#view-home, #view-craft, #view-storage) .btn.primary {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
   color: #fff;
 }
 
-#view-home .btn.quiet { background: transparent; }
-#view-home .btn.icon { padding: 4px 9px; font-size: 16px; line-height: 1; }
+:is(#view-home, #view-craft, #view-storage) .btn.quiet { background: transparent; }
+:is(#view-home, #view-craft, #view-storage) .btn.icon { padding: 4px 9px; font-size: 16px; line-height: 1; }
 
 /* 指标 */
-#view-home .metrics {
+:is(#view-home, #view-craft, #view-storage) .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
-#view-home .metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-#view-home .metrics-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(#view-home, #view-craft, #view-storage) .metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:is(#view-home, #view-craft, #view-storage) .metrics-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-#view-home .metric {
+:is(#view-home, #view-craft, #view-storage) .metric {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -249,8 +249,8 @@ html[data-theme="dark"] #view-home {
   border: 1px solid var(--line);
 }
 
-#view-home .metric b { font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
-#view-home .metric b input {
+:is(#view-home, #view-craft, #view-storage) .metric b { font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
+:is(#view-home, #view-craft, #view-storage) .metric b input {
   width: 62px;
   font-size: 16px;
   padding: 2px 6px;
@@ -259,10 +259,10 @@ html[data-theme="dark"] #view-home {
   background: var(--bg);
   color: var(--ink);
 }
-#view-home .metric .unit { font-size: 12px; color: var(--muted); font-weight: 400; }
+:is(#view-home, #view-craft, #view-storage) .metric .unit { font-size: 12px; color: var(--muted); font-weight: 400; }
 
 /* 工具栏与 chips */
-#view-home .toolbar {
+:is(#view-home, #view-craft, #view-storage) .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -270,9 +270,9 @@ html[data-theme="dark"] #view-home {
   flex-wrap: wrap;
 }
 
-#view-home .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+:is(#view-home, #view-craft, #view-storage) .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 
-#view-home .chip {
+:is(#view-home, #view-craft, #view-storage) .chip {
   font: inherit;
   font-size: 12.5px;
   padding: 5px 11px;
@@ -285,32 +285,32 @@ html[data-theme="dark"] #view-home {
     border-color 150ms ease, scale 240ms ease-out;
 }
 
-#view-home .chip:active { scale: 0.96; }
+:is(#view-home, #view-craft, #view-storage) .chip:active { scale: 0.96; }
 
-#view-home .chip[aria-pressed="true"] {
+:is(#view-home, #view-craft, #view-storage) .chip[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
   font-weight: 600;
 }
 
-#view-home .chip-static { cursor: default; }
+:is(#view-home, #view-craft, #view-storage) .chip-static { cursor: default; }
 
 /* 表格 */
-#view-home .table-wrap {
+:is(#view-home, #view-craft, #view-storage) .table-wrap {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-block);
   overflow: auto;
 }
 
-#view-home table.data-table {
+:is(#view-home, #view-craft, #view-storage) table.data-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
 }
 
-#view-home .data-table thead th {
+:is(#view-home, #view-craft, #view-storage) .data-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -324,7 +324,7 @@ html[data-theme="dark"] #view-home {
   white-space: nowrap;
 }
 
-#view-home .data-table thead th button {
+:is(#view-home, #view-craft, #view-storage) .data-table thead th button {
   font: inherit;
   border: 0;
   background: transparent;
@@ -333,22 +333,22 @@ html[data-theme="dark"] #view-home {
   padding: 0;
 }
 
-#view-home .data-table thead th button:hover { color: var(--accent); }
-#view-home .data-table .num { text-align: right; }
-#view-home .data-table tbody td {
+:is(#view-home, #view-craft, #view-storage) .data-table thead th button:hover { color: var(--accent); }
+:is(#view-home, #view-craft, #view-storage) .data-table .num { text-align: right; }
+:is(#view-home, #view-craft, #view-storage) .data-table tbody td {
   padding: 11px 14px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
 
-#view-home .data-table tbody tr:last-child td { border-bottom: 0; }
-#view-home .data-table tbody tr { cursor: pointer; }
-#view-home .data-table tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-#view-home .data-table tbody tr[data-active="true"] td { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
-#view-home .data-table tbody tr[data-active="true"] .dish-name { color: var(--accent); }
+:is(#view-home, #view-craft, #view-storage) .data-table tbody tr:last-child td { border-bottom: 0; }
+:is(#view-home, #view-craft, #view-storage) .data-table tbody tr { cursor: pointer; }
+:is(#view-home, #view-craft, #view-storage) .data-table tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+:is(#view-home, #view-craft, #view-storage) .data-table tbody tr[data-active="true"] td { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
+:is(#view-home, #view-craft, #view-storage) .data-table tbody tr[data-active="true"] .dish-name { color: var(--accent); }
 
-#view-home .dish-cell { display: flex; align-items: center; gap: 10px; min-width: 210px; }
-#view-home .dish-thumb {
+:is(#view-home, #view-craft, #view-storage) .dish-cell { display: flex; align-items: center; gap: 10px; min-width: 210px; }
+:is(#view-home, #view-craft, #view-storage) .dish-thumb {
   width: 38px;
   height: 38px;
   border-radius: 10px;
@@ -357,7 +357,7 @@ html[data-theme="dark"] #view-home {
   flex: none;
 }
 /* 资料站没有图标的料理：画个盘子占位，不再回落到应用 logo。 */
-#view-home .dish-thumb-empty {
+:is(#view-home, #view-craft, #view-storage) .dish-thumb-empty {
   display: block;
   border: 1px solid var(--line);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9b9c2' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7.6'/%3E%3Ccircle cx='12' cy='12' r='2.9'/%3E%3C/svg%3E");
@@ -365,11 +365,11 @@ html[data-theme="dark"] #view-home {
   background-position: center;
   background-size: 22px 22px;
 }
-#view-home .dish-copy { min-width: 0; }
-#view-home .dish-name { font-weight: 600; line-height: 1.35; }
-#view-home .dish-sub { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
+:is(#view-home, #view-craft, #view-storage) .dish-copy { min-width: 0; }
+:is(#view-home, #view-craft, #view-storage) .dish-name { font-weight: 600; line-height: 1.35; }
+:is(#view-home, #view-craft, #view-storage) .dish-sub { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
 
-#view-home .pill {
+:is(#view-home, #view-craft, #view-storage) .pill {
   display: inline-block;
   font-size: 11px;
   line-height: 1.6;
@@ -379,15 +379,15 @@ html[data-theme="dark"] #view-home {
   color: var(--muted);
 }
 
-#view-home .pill-market { background: var(--warn-soft); color: var(--warn); }
+:is(#view-home, #view-craft, #view-storage) .pill-market { background: var(--warn-soft); color: var(--warn); }
 
-#view-home .short { color: var(--accent); font-weight: 650; }
-#view-home .notice { font-size: 12.5px; color: var(--muted); padding: 12px 14px; text-align: center; }
-#view-home .next-section { margin-top: 2px; }
+:is(#view-home, #view-craft, #view-storage) .short { color: var(--accent); font-weight: 650; }
+:is(#view-home, #view-craft, #view-storage) .notice { font-size: 12.5px; color: var(--muted); padding: 12px 14px; text-align: center; }
+:is(#view-home, #view-craft, #view-storage) .next-section { margin-top: 2px; }
 
 /* 推荐 */
 /* 行情条：一行装下今日特价 / 明日 / 同步 / 清空 */
-#view-home .market-strip {
+:is(#view-home, #view-craft, #view-storage) .market-strip {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -400,18 +400,18 @@ html[data-theme="dark"] #view-home {
   font-size: 12.5px;
   color: var(--muted);
 }
-#view-home .market-strip .strip-label { color: var(--muted); }
-#view-home .market-strip .strip-tags { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
-#view-home .market-strip .strip-meta { color: var(--muted); }
-#view-home .market-strip .strip-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-#view-home .market-strip select {
+:is(#view-home, #view-craft, #view-storage) .market-strip .strip-label { color: var(--muted); }
+:is(#view-home, #view-craft, #view-storage) .market-strip .strip-tags { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+:is(#view-home, #view-craft, #view-storage) .market-strip .strip-meta { color: var(--muted); }
+:is(#view-home, #view-craft, #view-storage) .market-strip .strip-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+:is(#view-home, #view-craft, #view-storage) .market-strip select {
   height: 26px;
   padding: 0 6px;
   font-size: 12px;
   border-radius: 8px;
 }
-#view-home .market-strip input[type="number"] { width: 64px; height: 26px; font-size: 12px; }
-#view-home .strip-chip {
+:is(#view-home, #view-craft, #view-storage) .market-strip input[type="number"] { width: 64px; height: 26px; font-size: 12px; }
+:is(#view-home, #view-craft, #view-storage) .strip-chip {
   padding: 0 7px;
   border-radius: 999px;
   background: var(--accent-soft);
@@ -419,9 +419,9 @@ html[data-theme="dark"] #view-home {
   font-weight: 600;
   line-height: 1.7;
 }
-#view-home .btn.tiny { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+:is(#view-home, #view-craft, #view-storage) .btn.tiny { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
 
-#view-home .deal-tag {
+:is(#view-home, #view-craft, #view-storage) .deal-tag {
   display: inline-block;
   margin-left: 6px;
   padding: 0 6px;
@@ -433,9 +433,9 @@ html[data-theme="dark"] #view-home {
   line-height: 1.7;
 }
 
-#view-home .section-head.next-section { margin-top: 24px; }
-#view-home .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-#view-home .panel {
+:is(#view-home, #view-craft, #view-storage) .section-head.next-section { margin-top: 24px; }
+:is(#view-home, #view-craft, #view-storage) .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:is(#view-home, #view-craft, #view-storage) .panel {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-block);
@@ -444,28 +444,28 @@ html[data-theme="dark"] #view-home {
   flex-direction: column;
   gap: 10px;
 }
-#view-home .panel .table-wrap { border: 0; }
-#view-home .plan-switches { justify-content: flex-start; }
-#view-home .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+:is(#view-home, #view-craft, #view-storage) .panel .table-wrap { border: 0; }
+:is(#view-home, #view-craft, #view-storage) .plan-switches { justify-content: flex-start; }
+:is(#view-home, #view-craft, #view-storage) .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 
-#view-home .section-head {
+:is(#view-home, #view-craft, #view-storage) .section-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
 }
-#view-home .section-title { margin-top: 4px; }
-#view-home .subsection { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+:is(#view-home, #view-craft, #view-storage) .section-title { margin-top: 4px; }
+:is(#view-home, #view-craft, #view-storage) .subsection { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 
 /* 库存 */
-#view-home .inv-grid {
+:is(#view-home, #view-craft, #view-storage) .inv-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 8px;
 }
 
-#view-home .inv-cell {
+:is(#view-home, #view-craft, #view-storage) .inv-cell {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -477,8 +477,8 @@ html[data-theme="dark"] #view-home {
   font-size: 13px;
 }
 
-#view-home .inv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#view-home .inv-cell input {
+:is(#view-home, #view-craft, #view-storage) .inv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#view-home, #view-craft, #view-storage) .inv-cell input {
   width: 74px;
   font: inherit;
   text-align: right;
@@ -490,7 +490,7 @@ html[data-theme="dark"] #view-home {
 }
 
 /* 弹层 */
-#view-home dialog {
+:is(#view-home, #view-craft, #view-storage) dialog {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 0;
@@ -501,7 +501,7 @@ html[data-theme="dark"] #view-home {
   overflow: hidden;
 }
 
-#view-home dialog.drawer {
+:is(#view-home, #view-craft, #view-storage) dialog.drawer {
   margin: 0 0 0 auto;
   width: min(560px, 96vw);
   height: 100vh;
@@ -510,7 +510,7 @@ html[data-theme="dark"] #view-home {
 }
 
 /* 料理详情卡片：跟着页面排在正文右侧，滚动时贴顶 */
-#view-home .dish-panel {
+:is(#view-home, #view-craft, #view-storage) .dish-panel {
   position: sticky;
   top: 12px;
   display: flex;
@@ -522,9 +522,9 @@ html[data-theme="dark"] #view-home {
   overflow: hidden;
 }
 
-#view-home .dish-panel[hidden] { display: none; }
-#view-home .dish-panel .dialog-top { padding: 12px 16px; }
-#view-home .dish-panel .dialog-content {
+:is(#view-home, #view-craft, #view-storage) .dish-panel[hidden] { display: none; }
+:is(#view-home, #view-craft, #view-storage) .dish-panel .dialog-top { padding: 12px 16px; }
+:is(#view-home, #view-craft, #view-storage) .dish-panel .dialog-content {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
@@ -532,9 +532,9 @@ html[data-theme="dark"] #view-home {
   gap: 12px;
 }
 
-#view-home dialog::backdrop { background: #10101455; }
+:is(#view-home, #view-craft, #view-storage) dialog::backdrop { background: #10101455; }
 
-#view-home .dialog-top {
+:is(#view-home, #view-craft, #view-storage) .dialog-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -543,7 +543,7 @@ html[data-theme="dark"] #view-home {
   border-bottom: 1px solid var(--line);
 }
 
-#view-home .dialog-content {
+:is(#view-home, #view-craft, #view-storage) .dialog-content {
   padding: 16px 18px 20px;
   display: flex;
   flex-direction: column;
@@ -552,11 +552,11 @@ html[data-theme="dark"] #view-home {
   max-height: calc(100% - 62px);
 }
 
-#view-home .params-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-#view-home .dialog-actions { justify-content: space-between; margin-top: 4px; }
+:is(#view-home, #view-craft, #view-storage) .params-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+:is(#view-home, #view-craft, #view-storage) .dialog-actions { justify-content: space-between; margin-top: 4px; }
 
 /* 料理详情：版式照「我的奇波」的奇波详情（横幅主图 + 关键标签 + 分节信息） */
-#view-home .dish-hero {
+:is(#view-home, #view-craft, #view-storage) .dish-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 96px;
   align-items: center;
@@ -566,26 +566,26 @@ html[data-theme="dark"] #view-home {
   background: var(--accent-soft);
 }
 
-#view-home .dish-hero .number {
+:is(#view-home, #view-craft, #view-storage) .dish-hero .number {
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.02em;
   color: var(--accent);
 }
 
-#view-home .dish-hero h2 { margin: 4px 0 5px; font-size: 19px; line-height: 1.3; }
-#view-home .dish-hero p { margin: 0 0 8px; font-size: 12px; }
-#view-home .dish-hero-art { display: grid; place-items: center; }
-#view-home .dish-hero-art img {
+:is(#view-home, #view-craft, #view-storage) .dish-hero h2 { margin: 4px 0 5px; font-size: 19px; line-height: 1.3; }
+:is(#view-home, #view-craft, #view-storage) .dish-hero p { margin: 0 0 8px; font-size: 12px; }
+:is(#view-home, #view-craft, #view-storage) .dish-hero-art { display: grid; place-items: center; }
+:is(#view-home, #view-craft, #view-storage) .dish-hero-art img {
   width: 92px;
   height: 92px;
   object-fit: contain;
   filter: drop-shadow(0 7px 6px #00000018);
 }
-#view-home .dish-hero-art .dish-hero-empty { width: 92px; height: 92px; border-radius: 14px; }
+:is(#view-home, #view-craft, #view-storage) .dish-hero-art .dish-hero-empty { width: 92px; height: 92px; border-radius: 14px; }
 
-#view-home .dish-tags { display: flex; gap: 5px; flex-wrap: wrap; }
-#view-home .dish-tag {
+:is(#view-home, #view-craft, #view-storage) .dish-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+:is(#view-home, #view-craft, #view-storage) .dish-tag {
   font-size: 11px;
   line-height: 1.7;
   padding: 0 7px;
@@ -595,8 +595,8 @@ html[data-theme="dark"] #view-home {
   font-weight: 600;
 }
 
-#view-home .dish-flags { display: flex; gap: 6px; flex-wrap: wrap; }
-#view-home .dish-flag {
+:is(#view-home, #view-craft, #view-storage) .dish-flags { display: flex; gap: 6px; flex-wrap: wrap; }
+:is(#view-home, #view-craft, #view-storage) .dish-flag {
   font-size: 11.5px;
   line-height: 1.6;
   padding: 2px 9px;
@@ -604,44 +604,60 @@ html[data-theme="dark"] #view-home {
   background: var(--bg);
   color: var(--muted);
 }
-#view-home .dish-flag b { color: var(--ink); font-weight: 650; margin: 0 2px; }
+:is(#view-home, #view-craft, #view-storage) .dish-flag b { color: var(--ink); font-weight: 650; margin: 0 2px; }
 
-#view-home .dish-section { display: flex; flex-direction: column; gap: 8px; }
-#view-home .dish-section h4 { margin: 0; font-size: 13px; font-weight: 650; color: var(--accent); }
-#view-home .dish-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin: 0; }
-#view-home .dish-info div {
+:is(#view-home, #view-craft, #view-storage) .dish-section { display: flex; flex-direction: column; gap: 8px; }
+:is(#view-home, #view-craft, #view-storage) .dish-section h4 { margin: 0; font-size: 13px; font-weight: 650; color: var(--accent); }
+:is(#view-home, #view-craft, #view-storage) .dish-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin: 0; }
+:is(#view-home, #view-craft, #view-storage) .dish-info div {
   display: grid;
   grid-template-columns: minmax(72px, auto) 1fr;
   gap: 8px;
   padding: 7px 0;
   border-bottom: 1px solid var(--line);
 }
-#view-home .dish-info dt { color: var(--muted); font-size: 12px; }
-#view-home .dish-info dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
-#view-home .dish-info .is-wide { grid-column: 1 / -1; }
-#view-home .dish-section .params { padding: 10px 12px; }
-#view-home .dish-section .table-wrap { background: transparent; }
-#view-home .dish-section .data-table tbody tr { cursor: default; }
+:is(#view-home, #view-craft, #view-storage) .dish-info dt { color: var(--muted); font-size: 12px; }
+:is(#view-home, #view-craft, #view-storage) .dish-info dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+:is(#view-home, #view-craft, #view-storage) .dish-info .is-wide { grid-column: 1 / -1; }
+:is(#view-home, #view-craft, #view-storage) .dish-section .params { padding: 10px 12px; }
+:is(#view-home, #view-craft, #view-storage) .dish-section .table-wrap { background: transparent; }
+:is(#view-home, #view-craft, #view-storage) .dish-section .data-table tbody tr { cursor: default; }
 
 @media (max-width: 1180px) {
-  #view-home .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(#view-home, #view-craft, #view-storage) .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* 推荐页三张卡在 1000 宽也要排成一行，掉成两张会孤零零剩一张。 */
-  #view-home .metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #view-home .metric { padding: 12px 14px; }
-  #view-home .columns { grid-template-columns: 1fr; }
+  :is(#view-home, #view-craft, #view-storage) .metrics-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :is(#view-home, #view-craft, #view-storage) .metric { padding: 12px 14px; }
+  :is(#view-home, #view-craft, #view-storage) .columns { grid-template-columns: 1fr; }
 }
 
 /* 窄到放不下并排时，详情卡片落到表格下面，仍然是页面里的卡片 */
 @media (max-width: 900px) {
-  #view-home .home-split[data-detail="open"] { grid-template-columns: minmax(0, 1fr); }
-  #view-home .dish-panel { position: static; max-height: none; }
+  :is(#view-home, #view-craft, #view-storage) .home-split[data-detail="open"] { grid-template-columns: minmax(0, 1fr); }
+  :is(#view-home, #view-craft, #view-storage) .dish-panel { position: static; max-height: none; }
 }
 
 @media (max-width: 760px) {
-  #view-home .metrics,
-  #view-home .metrics-3 { grid-template-columns: 1fr; }
-  #view-home .home-hero { flex-direction: column; align-items: flex-start; }
-  #view-home .home-hero-hint { text-align: left; }
+  :is(#view-home, #view-craft, #view-storage) .metrics,
+  :is(#view-home, #view-craft, #view-storage) .metrics-3 { grid-template-columns: 1fr; }
+  :is(#view-home, #view-craft, #view-storage) .home-hero { flex-direction: column; align-items: flex-start; }
+  :is(#view-home, #view-craft, #view-storage) .home-hero-hint { text-align: left; }
 }
 
 
+
+/* 加工页 / 仓库页专用：产物图标、材料清单、缺料高亮 */
+:is(#view-craft, #view-storage) .craft-name { display: flex; align-items: center; gap: 9px; }
+:is(#view-craft, #view-storage) .craft-icon {
+  width: 26px; height: 26px; border-radius: 6px; object-fit: contain;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  flex: none;
+}
+:is(#view-craft, #view-storage) .craft-materials { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+:is(#view-craft, #view-storage) .craft-material.is-short { color: var(--accent); }
+:is(#view-craft, #view-storage) .data-table td.num.is-short { color: var(--accent); font-weight: 600; }
+:is(#view-craft, #view-storage) .craft-source { font-size: 12px; margin: 2px 2px 0; }
+:is(#view-craft, #view-storage) .storage-tools { flex-wrap: wrap; }
+:is(#view-craft, #view-storage) .path-field { min-width: 300px; flex: 1 1 300px; }
+:is(#view-craft, #view-storage) .toolbar-stack { flex-direction: column; align-items: stretch; gap: 10px; }
+:is(#view-craft, #view-storage) .toolbar-stack .row { justify-content: flex-start; }

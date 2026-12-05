@@ -6,7 +6,7 @@
   <meta id="window-theme-color" name="theme-color" content="#f4f4f6">
   <title>小玉工具箱</title>
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./mine/mine.css">
+  <link rel="stylesheet" href="./home/home.css">
   <script>
     // 在首屏绘制前定好主题，避免深色模式下闪一下白底。
     try {
@@ -19,7 +19,8 @@
     }
   </script>
   <script src="./release.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./production.js" defer></script>
+    <script src="./app.js" defer></script>
 </head>
 <body>
   <header class="top">
@@ -27,9 +28,9 @@
     <nav class="tabs" id="view-tabs" aria-label="功能">
       <button type="button" data-view="pets" aria-pressed="true">我的奇波</button>
       <button type="button" data-view="catalog" aria-pressed="false">图鉴</button>
-      <button type="button" data-view="counter" aria-pressed="false">属性克制</button>
-      <button type="button" data-view="home" aria-pressed="false">家园</button>
-      <button type="button" data-view="mine" aria-pressed="false">矿场</button>
+      <button type="button" data-view="home" aria-pressed="false">烹饪</button>
+      <button type="button" data-view="craft" aria-pressed="false">加工</button>
+      <button type="button" data-view="storage" aria-pressed="false">仓库</button>
     </nav>
     <div class="header-actions">
       <button type="button" class="quiet pin-trigger" id="pin-window" aria-label="窗口置顶" title="窗口置顶（独占全屏的游戏压不住）" aria-pressed="false">
@@ -79,7 +80,8 @@
           </div>
           <div class="views catalog-subnav" id="catalog-subnav" role="group" aria-label="图鉴分区">
             <button type="button" data-subview="list" aria-pressed="true">奇波一览</button>
-            <button type="button" data-subview="guides" aria-pressed="false">家园推荐</button>
+            <button type="button" data-subview="counter" aria-pressed="false">属性克制</button>
+            <button type="button" data-subview="guides" aria-pressed="false">家园配置</button>
           </div>
         </div>
       </section>
@@ -134,7 +136,7 @@
         <div id="results"></div>
       </section>
       </div>
-      <section id="catalog-guides-panel" class="guide-view" aria-label="家园推荐" hidden>
+      <section id="catalog-guides-panel" class="guide-view" aria-label="家园配置" hidden>
         <div class="guide-toolbar">
           <div class="views guide-tabs" id="guide-tabs" role="group" aria-label="推荐分类">
             <button type="button" data-guide="homestead" aria-pressed="true"></button>
@@ -144,6 +146,17 @@
         </div>
         <div id="guide-panel-content"></div>
       </section>
+    <section id="catalog-counter-panel" class="counter-view" aria-labelledby="counter-title" hidden>
+      <div class="counter-heading">
+        <div class="counter-title">
+          <h2 id="counter-title">属性克制</h2>
+          <span class="eyebrow">奇波对决</span>
+        </div>
+        <p class="muted">按技能的攻击属性查行：中间是打出 ×1.33 的目标，右侧是受到 ×0.67 的来源。</p>
+      </div>
+      <div id="counter-table"></div>
+      <p class="counter-note muted">其余组合 ×1.00 · 光暗互打时，双方伤害均为 ×1.33</p>
+    </section>
     </div>
     <section id="view-pets" class="pets-view" aria-labelledby="pets-title" data-pets-tab="warehouse">
       <div class="pets-tabs tabs" id="pets-tabs" role="group" aria-label="我的奇波视图">
@@ -212,107 +225,105 @@
         <div id="pets-star-groups" class="pets-star-groups"></div>
       </div>
     </section>
-    <section id="view-counter" class="counter-view" aria-labelledby="counter-title" hidden>
-      <div class="counter-heading">
-        <div class="counter-title">
-          <h2 id="counter-title">属性克制</h2>
-          <span class="eyebrow">奇波对决</span>
-        </div>
-        <p class="muted">按技能的攻击属性查行：中间是打出 ×1.33 的目标，右侧是受到 ×0.67 的来源。</p>
-      </div>
-      <div id="counter-table"></div>
-      <p class="counter-note muted">其余组合 ×1.00 · 光暗互打时，双方伤害均为 ×1.33</p>
-    </section>
     <section id="view-home" class="home-view" aria-labelledby="home-title" hidden></section>
-    <section id="view-mine" class="mine-view" aria-labelledby="mine-title" hidden>
-<div class="home-page mine-page">
-  <header class="home-hero">
-    <div>
-      <h1 id="mine-title">矿场与星结卡</h1>
-      <p class="muted">静态排版完成，产出公式与商店档位尚未接入</p>
-    </div>
-    <p class="muted home-hero-hint">这一页只做结构展示：所有速率、成本与档位均留空，等真实数据源接入后再填。</p>
-  </header>
+    <section id="view-craft" class="home-view" aria-labelledby="craft-title" hidden>
+      <div class="home-page">
+        <header class="home-hero">
+          <div>
+            <h1 id="craft-title">加工</h1>
+            <p class="muted" id="craft-sub">家园加工设施 · 数据加载中…</p>
+          </div>
+          <p class="muted home-hero-hint">这里只回答「现有库存能搓几轮、缺什么、一轮多久」，不重复算烹饪页的收益。</p>
+        </header>
 
-  <p class="mine-notice">
-    设计稿里的矿场速率、21 个商店档位与星结卡配方都是演示数值，这里一律不写死：
-    接入 <code>mine_data.json</code> 之前，指标与表格保持「—」。
-  </p>
+        <div class="metrics">
+          <div class="metric"><span class="sub">可加工产物</span><b id="craft-count">—</b><span class="sub" id="craft-count-note">按设施分组</span></div>
+          <div class="metric"><span class="sub">现在能搓</span><b id="craft-ready">—</b><span class="sub">库存至少够一轮</span></div>
+          <div class="metric"><span class="sub">缺料产物</span><b id="craft-blocked">—</b><span class="sub" id="craft-blocked-note">差一种以上材料</span></div>
+          <div class="metric"><span class="sub">加工提速</span><b id="craft-speed-value">—</b><span class="sub">在烹饪页「奇波与科技」里改</span></div>
+        </div>
 
-  <div class="metrics">
-    <div class="metric"><span class="sub">星结之辉</span><b>—</b><span class="sub">等每小时产量接入</span></div>
-    <div class="metric"><span class="sub">尘石</span><b>—</b><span class="sub">风铜 + 闪锡合计</span></div>
-    <div class="metric"><span class="sub">无瑕卡材料产能上限</span><b>—</b><span class="sub">按辉供给连续 24 小时</span></div>
-    <div class="metric"><span class="sub">当前星识</span><b>—<span class="unit">级</span></b><span class="sub">用于判断商店档位解锁</span></div>
-  </div>
+        <div class="toolbar">
+          <div class="chips" id="craft-facilities"></div>
+          <div class="row">
+            <label class="field" for="craft-tier">品阶
+              <select id="craft-tier">
+                <option value="all">全部</option>
+                <option value="1">1星</option>
+                <option value="2">2星</option>
+                <option value="3">3星</option>
+                <option value="4">4星</option>
+                <option value="5">5星</option>
+              </select>
+            </label>
+            <input class="search-field" id="craft-search" type="search" placeholder="搜索产物或材料" aria-label="搜索加工产物">
+          </div>
+        </div>
 
-  <section class="next-section">
-    <div class="section-head">
-      <div>
-        <h2>矿场产出</h2>
-        <p class="sub">三处矿场各自在岗一只奇波，产出速率随采矿评分变化。</p>
+        <div class="table-wrap">
+          <table class="data-table" id="craft-table">
+            <thead>
+              <tr>
+                <th scope="col">产物</th>
+                <th scope="col">设施</th>
+                <th scope="col">材料</th>
+                <th scope="col" class="num">单次产出</th>
+                <th scope="col" class="num">单轮耗时</th>
+                <th scope="col" class="num">库存可搓</th>
+                <th scope="col" class="num">交易站价</th>
+              </tr>
+            </thead>
+            <tbody id="craft-rows"></tbody>
+          </table>
+          <p class="notice" id="craft-empty" hidden>没有匹配的产物，换个设施或关键词。</p>
+        </div>
+        <p class="muted craft-source" id="craft-source"></p>
       </div>
-      <span class="chip">只读展示</span>
-    </div>
-    <div class="mine-grid">
-      <article class="panel">
-        <div class="row"><h3>星辉矿场</h3><span class="pill">在岗</span></div>
-        <span class="sub">在岗奇波待接入</span>
-        <p class="rate">— <span class="unit">星结之辉 / 时</span></p>
-      </article>
-      <article class="panel">
-        <div class="row"><h3>风铜矿场</h3><span class="pill">在岗</span></div>
-        <span class="sub">在岗奇波待接入</span>
-        <p class="rate">— <span class="unit">尘石 / 时</span></p>
-      </article>
-      <article class="panel">
-        <div class="row"><h3>闪锡矿场</h3><span class="pill">在岗</span></div>
-        <span class="sub">在岗奇波待接入</span>
-        <p class="rate">— <span class="unit">尘石 / 时</span></p>
-      </article>
-    </div>
-  </section>
+    </section>
 
-  <section class="next-section">
-    <div class="section-head">
-      <div>
-        <h2>星结卡买制对比</h2>
-        <p class="sub">先判星识等级与售罄，再按折算总成本比较；原价档单独标注不建议。</p>
+    <section id="view-storage" class="home-view" aria-labelledby="storage-title" hidden>
+      <div class="home-page">
+        <header class="home-hero">
+          <div>
+            <h1 id="storage-title">仓库</h1>
+            <p class="muted" id="storage-sub">读自家园存档 · 数据加载中…</p>
+          </div>
+          <p class="muted home-hero-hint">烹饪和加工都读这一份库存，改一处两边同步，不再各存一份。</p>
+        </header>
+
+        <div class="metrics">
+          <div class="metric"><span class="sub">物品种类</span><b id="storage-kinds">—</b><span class="sub">去重后的道具</span></div>
+          <div class="metric"><span class="sub">总件数</span><b id="storage-total">—</b><span class="sub" id="storage-total-note">含种子仓</span></div>
+          <div class="metric"><span class="sub">最多的用途分组</span><b id="storage-top-group">—</b><span class="sub" id="storage-top-note">按件数</span></div>
+          <div class="metric"><span class="sub">星结卡</span><b id="storage-star">—</b><span class="sub">各档合计</span></div>
+        </div>
+
+        <div class="toolbar toolbar-stack">
+          <div class="chips" id="storage-groups"></div>
+          <div class="row storage-tools">
+            <input class="search-field" id="storage-search" type="search" placeholder="搜索物品名" aria-label="搜索库存物品">
+            <span class="push"></span>
+            <input class="search-field path-field" id="storage-path" type="text" placeholder="inventory.json 路径" aria-label="库存存档路径">
+            <button class="btn tiny" type="button" id="storage-path-save">保存并重读</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="storage-table">
+            <thead>
+              <tr>
+                <th scope="col">物品</th>
+                <th scope="col">用途分组</th>
+                <th scope="col" class="num">数量</th>
+                <th scope="col">能用来做什么</th>
+              </tr>
+            </thead>
+            <tbody id="storage-rows"></tbody>
+          </table>
+          <p class="notice" id="storage-empty" hidden>没有匹配的物品。</p>
+        </div>
+        <p class="muted craft-source" id="storage-source"></p>
       </div>
-    </div>
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th scope="col">卡片 / 档位</th>
-            <th scope="col" class="num">需辉</th>
-            <th scope="col" class="num">等矿</th>
-            <th scope="col" class="num">花币</th>
-            <th scope="col" class="num">材料折价</th>
-            <th scope="col" class="num">折算总成本</th>
-            <th scope="col" class="num">商店价</th>
-            <th scope="col">可买状态与建议</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td colspan="8" class="notice">档位数据未接入：需要商店档位表（价格、限额、售罄）与星结卡配方，接入后再按「花币 + 材料折价 + 加工折价 + 等矿折价」排序。</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <details class="mine-details">
-      <summary>查看自制成本口径</summary>
-      <ul class="note-list">
-        <li>等矿时间 = 所需星结之辉 ÷ 当前每小时产量，按现有辉库存为 0 计算。</li>
-        <li>花币只含种子支出；尘石、布、锭按交易站卖价单列为材料折价。</li>
-        <li>折算总成本 = 花币 + 材料折价 + 加工折价 + 被动等矿折价。</li>
-        <li>同一卡片的不同商店档位各有独立限额，同款自制共用一个配方。</li>
-        <li>幻彩的星结卡暂无家园配方，标为待核，不参与成本比较。</li>
-      </ul>
-    </details>
-  </section>
-</div>
     </section>
   </main>
   <dialog id="pets-settings-dialog" class="compact-dialog settings-dialog" aria-labelledby="pets-settings-title">

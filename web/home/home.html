@@ -1,17 +1,16 @@
 <div class="home-page">
   <header class="home-hero">
     <div>
-      <h1>家园收益</h1>
+      <h1>烹饪收益</h1>
       <p class="muted" id="home-sub">蓝色星原：旅谣 · 数据加载中…</p>
     </div>
-    <p class="muted home-hero-hint">田地与奇波科技改动只影响收益和作物；行情和特价推荐在「推荐」页。</p>
+    <p class="muted home-hero-hint">田地与科技只影响收益和作物；行情与特价在「推荐」页；库存统一在顶部「仓库」页看。</p>
   </header>
 
   <div class="seg" id="home-tabs" role="tablist" aria-label="家园页面">
     <button type="button" role="tab" data-tab="income" aria-selected="true">收益</button>
     <button type="button" role="tab" data-tab="crops" aria-selected="false">作物与种子</button>
     <button type="button" role="tab" data-tab="plan" aria-selected="false">推荐</button>
-    <button type="button" role="tab" data-tab="inventory" aria-selected="false">库存</button>
   </div>
 
   <section class="pane" data-pane="income">
@@ -200,25 +199,6 @@
     <p class="sub next-section">推荐按「单位田·时收益」贪心排产，受地块剩余时间、每日买种上限和库存约束；出现截断时只排得下一部分。</p>
   </section>
 
-  <section class="pane" data-pane="inventory" hidden>
-    <div class="section-head">
-      <div>
-        <h2>库存</h2>
-        <p class="sub" id="home-inv-summary">改数量会直接影响收益榜的「库存可做」和批量缺料</p>
-      </div>
-      <div class="row">
-        <button class="btn" type="button" id="home-inv-import">导入 JSON</button>
-        <button class="btn quiet" type="button" id="home-inv-scan">导入背包截图</button>
-        <button class="btn quiet" type="button" id="home-inv-clear">清空库存</button>
-      </div>
-    </div>
-    <div class="toolbar">
-      <input class="search-field" id="home-inv-search" type="search" placeholder="搜索物品名" aria-label="搜索库存">
-      <span class="muted sub" id="home-inv-status"></span>
-    </div>
-    <div class="inv-grid" id="home-inv-rows"></div>
-    <p class="notice" id="home-inv-empty" hidden>库存是空的。可以导入背包截图或 inventory.json。</p>
-  </section>
 </div>
 
 <dialog id="home-production" aria-labelledby="home-production-title">
