@@ -342,6 +342,15 @@ html[data-theme="dark"] #view-home {
   background: var(--bg);
   flex: none;
 }
+/* 资料站没有图标的料理：画个盘子占位，不再回落到应用 logo。 */
+#view-home .dish-thumb-empty {
+  display: block;
+  border: 1px solid var(--line);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9b9c2' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7.6'/%3E%3Ccircle cx='12' cy='12' r='2.9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 22px 22px;
+}
 #view-home .dish-copy { min-width: 0; }
 #view-home .dish-name { font-weight: 600; line-height: 1.35; }
 #view-home .dish-sub { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }

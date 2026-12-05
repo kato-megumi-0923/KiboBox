@@ -239,7 +239,7 @@
       tr.innerHTML = `
         <td>
           <div class="dish-cell">
-            <img class="dish-thumb" src="${thumb(food.image)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+            ${dishIcon(food)}
             <div class="dish-copy">
               <div class="dish-name">${food.name}</div>
               <div class="dish-sub"><span class="pill">${tierLabel(food.tierLevel)}</span>${market}</div>
@@ -274,8 +274,17 @@
   }
 
   function thumb(path) {
-    if (!path) return "./icons/app.png";
+    if (!path) return "";
     return path.startsWith("http") ? path : `https://promilia.wiki${path}`;
+  }
+
+  // 资料站有几道菜（蜂蜜松饼、金麦奶早餐各 5 个星级）压根没导出图标，
+  // 之前会回落到应用自己的 logo，看着像「图标错了」。缺图就画一个中性占位。
+  function dishIcon(food) {
+    if (!food.image) {
+      return '<span class="dish-thumb dish-thumb-empty" aria-hidden="true" title="资料站暂无图标"></span>';
+    }
+    return `<img class="dish-thumb" src="${thumb(food.image)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
   }
 
   function renderMarketMetric() {
