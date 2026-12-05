@@ -72,17 +72,15 @@
   </header>
   <main class="shell" id="main-content">
     <div id="view-catalog" hidden>
-      <section class="hero" aria-labelledby="title">
-        <div class="hero-bar">
-          <div>
-            <h1 id="title">奇波图鉴</h1>
-            <div class="hero-version" id="version"></div>
-          </div>
+      <section class="hero catalog-hero" aria-labelledby="title">
+        <h1 id="title" class="sr-only">奇波图鉴</h1>
+        <div class="hero-bar catalog-hero-bar">
           <div class="views catalog-subnav" id="catalog-subnav" role="group" aria-label="图鉴分区">
             <button type="button" data-subview="list" aria-pressed="true">奇波一览</button>
             <button type="button" data-subview="counter" aria-pressed="false">属性克制</button>
             <button type="button" data-subview="guides" aria-pressed="false">家园配置</button>
           </div>
+          <div class="hero-version" id="version"></div>
         </div>
       </section>
       <div id="catalog-list-panel">
