@@ -339,7 +339,7 @@
       .join("");
   }
 
-  function openRecipe(food, crafts = 10) {
+  function openRecipe(food, crafts = 10, instant = false) {
     currentDish = food;
     const panel = $("home-recipe");
     $("home-recipe-title").textContent = food.name;
@@ -352,7 +352,7 @@
       // 和「我的奇波」一致：详情是页面里的右侧卡片，不是盖在页面上的弹层。
       panel.hidden = false;
       $("home-split").dataset.detail = "open";
-      enterPane(panel, 1);
+      if (!instant) enterPane(panel, 1);
     }
     markActiveDish();
   }
@@ -819,7 +819,7 @@
     await E.loadData();
     await E.loadSettings();
     await syncPlotsFromSave();
-    state.tierFilter = "1";
+    state.tierFilter = "all";
     syncParams();
     E.compute();
     renderTab();
@@ -829,6 +829,9 @@
     syncSegIndicator(true);
     window.addEventListener("resize", () => syncSegIndicator(true));
     bind();
+    // 详情默认展开：进来就能看到榜首料理的配方，不用先点一行。
+    const first = filteredFoods()[0];
+    if (first) openRecipe(first, 10, true);
   }
 
 boot().catch((error) => {
