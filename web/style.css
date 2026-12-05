@@ -29,9 +29,8 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
-html { scrollbar-gutter: stable; }
 [hidden] { display: none !important; }
-body { margin: 0; font-size: 14px; }
+body { margin: 0; font-size: 14px; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 button, input, select { font: inherit; color: inherit; }
 button, select { cursor: pointer; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
@@ -39,15 +38,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 button:disabled { cursor: default; opacity: .35; }
 a { color: var(--accent); text-underline-offset: 4px; }
-.shell { width: calc(100% - 72px); margin-inline: auto; }
+.shell { min-width: 0; padding-inline: 36px; overflow: auto; scrollbar-gutter: stable; }
+@media (forced-colors: none) {
+  .shell::-webkit-scrollbar { width: 12px; height: 12px; }
+  .shell::-webkit-scrollbar-track { margin-block: 4px; background: transparent; }
+  .shell::-webkit-scrollbar-button { display: none; }
+  .shell::-webkit-scrollbar-thumb {
+    min-height: 36px; border: 3px solid transparent; border-radius: 999px; background-clip: padding-box;
+    background-color: light-dark(#a5a5ae, #696974);
+  }
+  .shell::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+}
 .top { display: flex; align-items: center; --app-region: drag; --top-gutter: 36px; }
 .top :is(button, .tabs) { --app-region: no-drag; }
 .brand img { -webkit-user-drag: none; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
 .brand-version { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .02em; }
 .brand-mark { width: 32px; height: 32px; padding: 2px; object-fit: contain; border-radius: 9px; background: var(--surface); }
-.header-actions { display: flex; align-items: center; gap: 12px; }
-.header-actions .quiet { font-size: 13px; }
+.header-actions, .window-actions { display: flex; align-items: center; gap: 2px; }
+.window-actions { margin-inline-start: 6px; padding-inline-start: 8px; border-inline-start: 1px solid var(--line); }
 .update-dot { width: 7px; height: 7px; border-radius: 50%; background: #3f8a63; flex: none; }
 .update-body { display: grid; gap: 8px; }
 .update-status { margin: 0; font-size: 14px; font-weight: 600; }
@@ -433,11 +442,11 @@ input[type="checkbox"]:not(.settings-switch):disabled { opacity: .45; cursor: de
 .detail-info dd { margin: 0; overflow-wrap: anywhere; }
 .sr-only { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 @media (max-width: 850px) {
-  .shell { width: calc(100% - 40px); }
+  .shell { padding-inline: 20px; }
   .top { --top-gutter: 20px; }
 }
 @media (max-width: 560px) {
-  .shell { width: calc(100% - 26px); }
+  .shell { padding-inline: 13px; }
   .top { --top-gutter: 13px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .artwork { min-height: 132px; }
@@ -455,13 +464,8 @@ input[type="checkbox"]:not(.settings-switch):disabled { opacity: .45; cursor: de
 
 /* 页眉功能标签 */
 .top {
-  /* 隐藏标题栏后窗口只能靠这条页眉拖动，所以它必须一直贴在顶上，
-     否则页面滚下去就既拖不动窗口，内容也会钻到右上角的窗口按钮下面。 */
-  position: sticky; top: 0; z-index: 20; background: var(--canvas);
-  min-height: max(60px, var(--mygo-titlebar-height, 0px)); flex-wrap: wrap; padding-block: 9px;
-  /* MyGo measures the caption inset from the window edge, beyond the scrollbar gutter. */
-  padding-inline: max(var(--top-gutter), calc(var(--mygo-titlebar-inset-left, 0px) + 8px))
-    max(var(--top-gutter), calc(var(--mygo-titlebar-inset-right, 0px) - var(--window-scrollbar-gutter, 0px)));
+  position: relative; z-index: 20; background: var(--canvas);
+  min-height: 60px; flex-wrap: wrap; padding: 9px clamp(13px, 2vw, 22px) 9px var(--top-gutter);
   gap: 6px 18px; border-bottom: 1px solid var(--line); user-select: none;
 }
 .tab-indicator {
@@ -661,11 +665,19 @@ input[type="checkbox"]:not(.settings-switch):disabled { opacity: .45; cursor: de
   .pets-filter-fields fieldset { grid-template-columns: 1fr; }
   #pets-rank-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* Match MyGo's 46 px Windows caption button width. */
-.settings-trigger { position: relative; display: grid; place-items: center; width: 46px; height: 36px; padding: 0; }
-.settings-trigger:focus-visible { outline-offset: -3px; }
+:is(.settings-trigger, .pin-trigger, .window-button) { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+:is(.settings-trigger, .pin-trigger, .window-button):active { scale: .96; }
+:is(.settings-trigger, .pin-trigger, .window-button):focus-visible { outline-offset: -3px; }
 .settings-trigger[data-pointer-focus]:focus-visible { outline: none; }
 .settings-trigger .update-dot { position: absolute; top: 5px; right: calc(50% - 13px); }
+/* 最大化与还原共用一个按钮，图标跟窗口的真实状态走。 */
+.window-button .glyph-restore { display: none; }
+:root[data-maximized] .window-button .glyph-maximize { display: none; }
+:root[data-maximized] .window-button .glyph-restore { display: block; }
+/* 置顶：斜放的图钉是没钉住，转正并染上强调色就是钉住了。钉住是常驻状态，压过悬停与按下。 */
+.pin-trigger svg { transform: rotate(-45deg); transition: transform 150ms var(--pane-ease); }
+.pin-trigger[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.pin-trigger[aria-pressed="true"] svg { transform: rotate(0deg); }
 .settings-dialog { width: min(100% - 36px, 850px); }
 .settings-dialog[data-grow] {
   --settings-source-pose: translate(var(--settings-source-x), var(--settings-source-y)) scale(var(--settings-source-scale));

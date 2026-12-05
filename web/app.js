@@ -311,6 +311,59 @@ async function restoreIcon() {
   }
 }
 
+// 置顶：状态由 Go 侧 window.json 记住，preload 已经带过来了，按钮初值直接读，
+// 不再发一次请求。切换后以返回的实际状态为准，避免按钮和窗口说法不一致。
+function initPinButton() {
+  const button = byId("pin-window");
+  const apply = pinned => button.setAttribute("aria-pressed", pinned ? "true" : "false");
+  apply(window.kiboPinned === true);
+  let pending = false;
+  button.addEventListener("click", async () => {
+    if (pending) return;
+    const next = button.getAttribute("aria-pressed") !== "true";
+    pending = true;
+    try {
+      apply(await window.mygo.call("WindowSettings.SetPinned", next));
+    } catch (error) {
+      // 拿不到窗口时保持原状，别让按钮替窗口表态。
+      console.warn("无法切换窗口置顶", error);
+    } finally {
+      pending = false;
+    }
+  });
+}
+
+// 最小化 / 最大化 / 关闭是页面自己画的（窗口侧 HideWindowButtons 关掉了原生控件），
+// 所以和置顶、设置同一套样式。最大化图标跟窗口真实状态走，页眉双击最大化这类
+// 系统行为也靠 resize 兜住。
+function initWindowButtons() {
+  const controls = window.mygo?.window;
+  if (!controls) return;
+  const minimize = byId("win-minimize");
+  const maximize = byId("win-maximize");
+  const close = byId("win-close");
+  let latestRequest = 0;
+  const syncMaximized = async () => {
+    const request = ++latestRequest;
+    const maximized = await controls.isMaximized();
+    if (request !== latestRequest) return;
+    document.documentElement.toggleAttribute("data-maximized", maximized);
+    const label = maximized ? "还原" : "最大化";
+    maximize.setAttribute("aria-label", label);
+    maximize.title = label;
+  };
+  const run = action => action().catch(error => console.warn("窗口操作失败", error));
+  minimize.addEventListener("click", () => run(() => controls.minimize()));
+  maximize.addEventListener("click", () => run(async () => {
+    await controls.toggleMaximize();
+    await syncMaximized();
+  }));
+  close.addEventListener("click", () => run(() => controls.close()));
+  window.addEventListener("resize", () => run(syncMaximized));
+  byId("window-actions").hidden = false;
+  run(syncMaximized);
+}
+
 // 主题：auto 跟随系统，light / dark 强制。色板用 light-dark() 写的，
 // 所以只要切换 :root 的 data-theme（进而影响 color-scheme）就够。
 function themePref() {
@@ -526,7 +579,7 @@ function setCatalogSubview(next, animate = true) {
   syncTabIndicator(byId("catalog-subnav"));
   byId("catalog-list-panel").hidden = catalogSubview !== "list";
   byId("catalog-guides-panel").hidden = catalogSubview !== "guides";
-  if (changed) window.scrollTo(0, 0);
+  if (changed) byId("main-content").scrollTo(0, 0);
   if (catalogSubview === "guides") {
     guidesDirty = false;
     renderHomesteadGuides();
@@ -1574,7 +1627,7 @@ function setPage(name, focus = false) {
   }
   if (previous !== page) {
     // 换页统一回到顶部，避免长页切长页时停在上一个页面的滚动位置。
-    window.scrollTo(0, 0);
+    byId("main-content").scrollTo(0, 0);
     const direction = Math.sign(pages.indexOf(page) - pages.indexOf(previous));
     enterView(byId(`view-${page}`), { x: 16 * direction, opacity: .28, duration: motionPage });
   }
@@ -2307,14 +2360,12 @@ function measureMenuWidth(filter, anchor) {
 function positionDropdown(filter, summary) {
   const edge = 8;
   const gap = 5;
-  const viewport = document.documentElement;
+  const viewport = byId("main-content");
+  const bounds = viewport.getBoundingClientRect();
   const anchor = summary.getBoundingClientRect();
-  // 吸顶页眉会遮住窗口上沿，向上展开时这块空间不能算进去。
-  const header = document.querySelector(".top");
-  const ceiling = Math.max(edge, header ? header.getBoundingClientRect().bottom : 0);
-  const above = anchor.top - gap - ceiling;
-  const below = viewport.clientHeight - anchor.bottom - gap - edge;
-  const height = Math.min(280, viewport.clientHeight * .55);
+  const above = anchor.top - gap - bounds.top - edge;
+  const below = bounds.bottom - anchor.bottom - gap - edge;
+  const height = Math.min(280, innerHeight * .55);
   const opensUp = below < height && above > below;
   filter.dataset.opensUp = String(opensUp);
   filter.style.setProperty("--menu-height", `${Math.max(0, Math.min(height, opensUp ? above : below))}px`);
@@ -4219,15 +4270,6 @@ function openAppSettings() {
 }
 
 async function start() {
-  const root = document.documentElement;
-  const syncTitlebarGutter = () => {
-    const gutter = Math.max(0, innerWidth - root.getBoundingClientRect().width);
-    root.style.setProperty("--window-scrollbar-gutter", `${gutter}px`);
-  };
-  syncTitlebarGutter();
-  window.addEventListener("resize", syncTitlebarGutter);
-  // 滚动条会随内容出现/消失，那种变化不触发 resize，得靠 ResizeObserver。
-  if (typeof ResizeObserver === "function") new ResizeObserver(syncTitlebarGutter).observe(root);
   applyTheme();
   watchSystemTheme();
   applyBuildVersion();
@@ -4244,6 +4286,9 @@ async function start() {
     document.documentElement.style.setProperty("--settings-segment-ease", motion.segment);
     document.documentElement.style.setProperty("--settings-segment-duration", `${motion.segmentDuration}ms`);
   }
+  // 先定好按钮状态，别让恢复图标的桥接往返把它拖后一帧。
+  initPinButton();
+  initWindowButtons();
   await restoreIcon();
   const [catalog, recommendations, points, landmarks, flis, evolutions, guides, outputRates] = await Promise.all(
     ["catalog", "recommendations", "capture-points", "map-landmarks", "bwiki-flis", "evolutions", "homestead-guides", "labor-output-rates"].map(async name => {

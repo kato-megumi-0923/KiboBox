@@ -81,7 +81,7 @@ func webSpring(spring ui.SpringOptions) (string, int64) {
 	return "linear(" + strings.Join(samples, ",") + ")", duration.Milliseconds()
 }
 
-func preload(build buildInfo) string {
+func preload(build buildInfo, pinned bool) string {
 	// Use the same Snappy preset and tileSpring settings as MyGo's native gallery.
 	snappy, snappyDuration := webSpring(ui.Snappy.Spring)
 	gallery, galleryDuration := webSpring(ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.12})
@@ -91,9 +91,11 @@ func preload(build buildInfo) string {
 	return previousLayout() + fmt.Sprintf(
 		"window.kiboMotion = {snappy: %q, snappyDuration: %d, gallery: %q, galleryDuration: %d};"+
 			"window.kiboSettingsMotion = {swap: %q, swapDuration: %d, segment: %q, segmentDuration: %d, open: %q, openDuration: %d};"+
+			"window.kiboPinned = %t;"+
 			"window.kiboVersion = {version: %q, build: %q, display: %q};",
 		snappy, snappyDuration, gallery, galleryDuration,
 		settingsSwap, settingsSwapDuration, settingsSegment, settingsSegmentDuration, settingsOpen, settingsOpenDuration,
+		pinned,
 		build.Version, build.Build, build.Display,
 	)
 }
@@ -136,34 +138,34 @@ func main() {
 	mygo.Bind(IconSettings{})
 	mygo.Bind(PetLibrary{})
 	mygo.Bind(UpdateService{})
+	mygo.Bind(WindowSettings{})
+	// 置顶是窗口自己的状态，必须在 NewWindow 之前读出来，否则启动那一下要先被别的窗口压住。
+	pinned := readAlwaysOnTop()
 	mygo.App.WhenReady(func() {
 		// 新版本能正常跑满 30 秒才删旧 exe，启动即崩时还留有回退余地。
 		time.AfterFunc(30*time.Second, cleanupOldExecutable)
 		window := mygo.NewWindow(mygo.WindowOptions{
-			Title:           "KiboBox " + build.Display,
-			Width:           1260,
-			Height:          900,
-			MinWidth:        700,
-			MinHeight:       560,
-			StateKey:        "catalog",
-			TitleBarStyle:   mygo.TitleBarHidden,
-			TitleBarHeight:  60,
-			BackgroundColor: "light-dark(#f4f4f6, #141416)",
-			URL:             "/",
-			Page:            mygo.PageOptions{PreloadScript: preload(build)},
+			Title:          "KiboBox " + build.Display,
+			Width:          1260,
+			Height:         900,
+			MinWidth:       700,
+			MinHeight:      560,
+			StateKey:       "catalog",
+			TitleBarStyle:  mygo.TitleBarHidden,
+			TitleBarHeight: 60,
+			// 最小化 / 最大化 / 关闭由页面自己画，和页眉里的置顶、设置同一套样式。
+			HideWindowButtons: true,
+			AlwaysOnTop:       pinned,
+			BackgroundColor:   "light-dark(#f4f4f6, #141416)",
+			URL:               "/",
+			Page:              mygo.PageOptions{PreloadScript: preload(build, pinned)},
 		})
 		window.Page().OnThemeColorChanged(func(canvas color.NRGBA, ok bool) {
-			source := mygo.ThemeSystem
 			background := "light-dark(#f4f4f6, #141416)"
 			if ok {
-				source = mygo.ThemeLight
-				if canvas.R < 128 {
-					source = mygo.ThemeDark
-				}
 				// 页面自己选了浅色/深色时，背板也跟着走，免得启动那一下闪成系统的颜色。
 				background = fmt.Sprintf("#%02x%02x%02x", canvas.R, canvas.G, canvas.B)
 			}
-			window.SetWindowButtonsTheme(source)
 			_ = window.SetBackgroundColor(background)
 		})
 	})

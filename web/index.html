@@ -29,6 +29,12 @@
       <button type="button" data-view="counter" aria-pressed="false">属性克制</button>
     </nav>
     <div class="header-actions">
+      <button type="button" class="quiet pin-trigger" id="pin-window" aria-label="窗口置顶" title="窗口置顶（独占全屏的游戏压不住）" aria-pressed="false">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M12 17v5"/>
+          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+        </svg>
+      </button>
       <button type="button" class="quiet settings-trigger" id="open-settings" aria-label="设置" title="设置" aria-haspopup="dialog">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
           <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -36,9 +42,31 @@
         </svg>
         <span class="update-dot" id="settings-update-dot" aria-hidden="true" hidden></span>
       </button>
+      <div class="window-actions" id="window-actions" role="group" aria-label="窗口操作" hidden>
+        <button type="button" class="quiet window-button" id="win-minimize" aria-label="最小化" title="最小化">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M6 12h12"/>
+          </svg>
+        </button>
+        <button type="button" class="quiet window-button" id="win-maximize" aria-label="最大化" title="最大化">
+          <svg class="glyph-maximize" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="6" y="6" width="12" height="12" rx="1.5"/>
+          </svg>
+          <svg class="glyph-restore" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h7A1.5 1.5 0 0 1 19 6.5v7A1.5 1.5 0 0 1 17.5 15H16"/>
+            <rect x="5" y="8" width="11" height="11" rx="1.5"/>
+          </svg>
+        </button>
+        <button type="button" class="quiet window-button" id="win-close" aria-label="关闭" title="关闭">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M6.5 6.5l11 11"/>
+            <path d="M17.5 6.5l-11 11"/>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
-  <main class="shell">
+  <main class="shell" id="main-content">
     <div id="view-catalog" hidden>
       <section class="hero" aria-labelledby="title">
         <div class="hero-bar">
