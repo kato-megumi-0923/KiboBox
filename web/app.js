@@ -1133,7 +1133,7 @@ function toggleMoreFilters() {
   box.style.overflow = "hidden";
   const grow = box.animate(
     [{ height: `${fromHeight}px` }, { height: `${boxRect.height}px` }],
-    { duration: showMore ? 300 : 220, easing: "cubic-bezier(.22,1,.36,1)" },
+    { duration: showMore ? 340 : 220, easing: "cubic-bezier(.22,1,.36,1)" },
   );
   grow.onfinish = () => {
     box.style.overflow = overflow;
