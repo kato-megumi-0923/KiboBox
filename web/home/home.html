@@ -173,26 +173,49 @@
 
 <dialog id="home-recipe" class="drawer" aria-labelledby="home-recipe-title">
   <header class="dialog-top">
-    <div><p class="sub">料理详情</p><h2 id="home-recipe-title"></h2></div>
+    <p class="sub">料理详情</p>
     <button class="btn icon" type="button" data-close aria-label="关闭">×</button>
   </header>
   <div class="dialog-content">
-    <p class="muted" id="home-recipe-metrics"></p>
-    <div class="params">
-      <label class="field" for="home-recipe-crafts">制作份数 <input id="home-recipe-crafts" type="number" min="1" max="999" step="1"></label>
-      <label class="check"><input type="checkbox" id="home-recipe-deduct"> 抵扣库存</label>
-    </div>
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead><tr><th>配方材料</th><th class="num">需要</th><th class="num">库存</th><th class="num">还缺</th></tr></thead>
-        <tbody id="home-recipe-rows"></tbody>
-      </table>
-    </div>
-    <div class="subsection">
-      <h3>缺料的底层来源</h3>
-      <table class="data-table"><thead><tr><th>材料</th><th>类型</th><th class="num">还缺</th></tr></thead><tbody id="home-recipe-shortage"></tbody></table>
+    <!-- 版式照「我的奇波」的奇波详情：主图横幅 + 关键标签 + 分节信息 -->
+    <header class="dish-hero">
+      <div class="dish-hero-copy">
+        <span class="number" id="home-recipe-number"></span>
+        <h2 id="home-recipe-title"></h2>
+        <p class="muted" id="home-recipe-meta"></p>
+        <div class="dish-tags" id="home-recipe-tags"></div>
+      </div>
+      <span class="dish-hero-art" id="home-recipe-art"></span>
+    </header>
+    <div class="dish-flags" id="home-recipe-flags"></div>
+    <section class="dish-section">
+      <h4>烹制参数</h4>
+      <dl class="dish-info" id="home-recipe-info"></dl>
+    </section>
+    <section class="dish-section">
+      <h4>制作份数</h4>
+      <div class="params">
+        <label class="field" for="home-recipe-crafts">份数 <input id="home-recipe-crafts" type="number" min="1" max="999" step="1"></label>
+        <label class="check"><input type="checkbox" id="home-recipe-deduct"> 抵扣库存</label>
+        <span class="sub push" id="home-recipe-note"></span>
+      </div>
+    </section>
+    <section class="dish-section">
+      <h4>配方材料</h4>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>材料</th><th class="num">需要</th><th class="num">库存</th><th class="num">还缺</th></tr></thead>
+          <tbody id="home-recipe-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="dish-section">
+      <h4>缺料的底层来源</h4>
+      <div class="table-wrap">
+        <table class="data-table"><thead><tr><th>材料</th><th>类型</th><th class="num">还缺</th></tr></thead><tbody id="home-recipe-shortage"></tbody></table>
+      </div>
       <p class="notice" id="home-recipe-hint" hidden>库存够做，没有缺料。</p>
-    </div>
+    </section>
   </div>
 </dialog>
 

@@ -299,12 +299,48 @@
   }
 
   // —— 料理详情 ——
+  // 版式对齐「我的奇波」的奇波详情：横幅主图 + 关键标签 + 分节信息。
+  function renderRecipeHero(food) {
+    $("home-recipe-number").textContent = `料理 · ${tierLabel(food.tierLevel)}`;
+    $("home-recipe-meta").textContent = food.marketMult > 1
+      ? `售价 ${fmtInt(food.effectivePrice)} 币 · 原价 ${fmtInt(food.basePrice)} 币`
+      : `售价 ${fmtInt(food.effectivePrice)} 币`;
+    const tags = [];
+    if (food.marketMult > 1) tags.push(`${food.matchedTag || "行情"} ×${food.marketMult}`);
+    tags.push(food.isPureFarm ? "纯种植" : "含辅料");
+    $("home-recipe-tags").innerHTML = tags.map((tag) => `<span class="dish-tag">${tag}</span>`).join("");
+    $("home-recipe-art").innerHTML = food.image
+      ? `<img src="${thumb(food.image)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`
+      : '<span class="dish-thumb dish-thumb-empty dish-hero-empty" aria-hidden="true" title="资料站暂无图标"></span>';
+
+    const flags = [
+      `<span class="dish-flag">每块 <b>${fmt1(food.coinsPerPlotHour)}</b> 币/田·时</span>`,
+      food.valueMultiplier > 0 ? `<span class="dish-flag">加工增值 <b>${food.valueMultiplier.toFixed(2)}×</b></span>` : "",
+      food.inventoryCraftable > 0
+        ? `<span class="dish-flag">库存可做 <b>${food.inventoryCraftable}</b> 份</span>`
+        : '<span class="dish-flag">库存不足一份</span>',
+    ].filter(Boolean);
+    $("home-recipe-flags").innerHTML = flags.join("");
+
+    const recipeRows = E.recipePlan(food.id, 1, false);
+    const info = [
+      ["售价", `${fmtInt(food.effectivePrice)} 币`],
+      ...(food.marketMult > 1 ? [["原价", `${fmtInt(food.basePrice)} 币`]] : []),
+      ["单份耗田", E.fmtPlotHours(food.totalPlotHours)],
+      ["烹饪耗时", E.fmtDuration(food.cookSec)],
+      ["配方材料", recipeRows ? `${recipeRows.rows.length} 种` : "无配方数据"],
+      ["主料", (food.crops || []).map((crop) => crop.name).join(" · ") || "—", "is-wide"],
+    ];
+    $("home-recipe-info").innerHTML = info
+      .map(([name, value, cls]) => `<div${cls ? ` class="${cls}"` : ""}><dt>${name}</dt><dd>${value}</dd></div>`)
+      .join("");
+  }
+
   function openRecipe(food, crafts = 10) {
     currentDish = food;
     const dialog = $("home-recipe");
     $("home-recipe-title").textContent = food.name;
-    $("home-recipe-metrics").textContent =
-      `${tierLabel(food.tierLevel)} · 售价 ${fmtInt(food.effectivePrice)} 币 · ${E.fmtPlotHours(food.totalPlotHours)} / 份 · 单块 ${fmt1(food.coinsPerPlotHour)} 币/田·时`;
+    renderRecipeHero(food);
     $("home-recipe-crafts").value = crafts;
     $("home-recipe-deduct").checked = true;
     renderRecipeRows();
@@ -321,6 +357,7 @@
     if (!plan) {
       $("home-recipe-hint").hidden = false;
       $("home-recipe-hint").textContent = "这个料理没有配方数据。";
+      $("home-recipe-note").textContent = "";
       return;
     }
     for (const row of plan.rows) {
@@ -337,6 +374,8 @@
     }
     $("home-recipe-hint").hidden = plan.shortage.length > 0;
     if (!plan.shortage.length) $("home-recipe-hint").textContent = "库存够做，没有缺料。";
+    $("home-recipe-note").textContent =
+      `合计 ${E.fmtPlotHours(currentDish.totalPlotHours * crafts)} · ${fmtInt(currentDish.effectivePrice * crafts)} 币`;
   }
 
   function fmtQty(n) {
@@ -763,7 +802,7 @@
     bind();
   }
 
-  boot().catch((error) => {
+boot().catch((error) => {
     const sub = $("home-sub");
     if (sub) sub.textContent = `数据加载失败：${error.message || error}`;
   });
