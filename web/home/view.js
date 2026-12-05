@@ -155,7 +155,34 @@
     const fertile = Math.max(0, Math.min(200, Number($("home-fertile").value) || 0));
     state.normalPlots = normal;
     state.fertilePlots = fertile;
+    // 手动改过就不再声称「读自存档」。
+    state.plotsFromSave = false;
     headerRefresh();
+  }
+
+  // 田块数直接取存档导出里的 farmlands（旱田/良田是逐块摆放，只能数建筑数据）。
+  // 没有这个字段（旧版 mod 导出）就保留手填值，不覆盖。
+  async function syncPlotsFromSave() {
+    if (!window.mygo || !window.mygo.call) return false;
+    const path = state.inventoryJsonPath;
+    if (!path) return false;
+    try {
+      const raw = await window.mygo.call("InventoryService.ReadInventoryJSON", path);
+      const payload = JSON.parse(raw);
+      const farm = payload && (payload.farmlands || payload.Farmlands);
+      if (!farm) return false;
+      const normal = Number(farm.normal ?? farm.Normal ?? 0);
+      const fertile = Number(farm.fertile ?? farm.Fertile ?? 0);
+      if (!(normal > 0 || fertile > 0)) return false;
+      state.plotsFromSave = true;
+      if (normal === state.normalPlots && fertile === state.fertilePlots) return true;
+      state.normalPlots = normal;
+      state.fertilePlots = fertile;
+      E.saveSettings();
+      return true;
+    } catch (error) {
+      return false;
+    }
   }
 
   function headerRefresh() {
@@ -241,7 +268,8 @@
     $("home-best-name").textContent = best ? best.name : "";
     $("home-all-rate").textContent = best ? `${fmtInt(best.totalPlotsCoinsPerHour)} 币/时` : "—";
     const total = state.normalPlots + state.fertilePlots;
-    $("home-plot-note").textContent = `按 ${total} 块田（常规 ${state.normalPlots} + 良田 ${state.fertilePlots}）`;
+    const source = state.plotsFromSave ? " · 读自存档" : "";
+    $("home-plot-note").textContent = `按 ${total} 块田（常规 ${state.normalPlots} + 良田 ${state.fertilePlots}）${source}`;
     renderMarketMetric();
   }
 
@@ -711,6 +739,7 @@
     booted = true;
     await E.loadData();
     await E.loadSettings();
+    await syncPlotsFromSave();
     state.tierFilter = "1";
     syncParams();
     E.compute();
