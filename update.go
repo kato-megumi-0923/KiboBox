@@ -27,8 +27,8 @@ import (
 )
 
 const (
-	updateRepo      = "kato-megumi-0923/XiaoyuToolbox"
-	updateAssetName = "XiaoyuToolbox.exe"
+	updateRepo      = "kato-megumi-0923/KogyokuBox"
+	updateAssetName = "KogyokuBox.exe"
 	updateFlag      = "--updated"
 	waitPIDFlag     = "--wait-pid"
 	autoCheckTTL    = 2 * time.Hour
@@ -106,7 +106,7 @@ func updateDir() (string, error) {
 	if local == "" {
 		return "", fmt.Errorf("无法找到本机数据目录")
 	}
-	return filepath.Join(local, "XiaoyuToolbox", "update"), nil
+	return filepath.Join(local, "KogyokuBox", "update"), nil
 }
 
 func pendingMetaPath() (string, error) {
@@ -731,7 +731,7 @@ func pickReleaseAsset(assets []githubAsset) (githubAsset, bool) {
 	var candidates []githubAsset
 	for _, a := range assets {
 		lower := strings.ToLower(a.Name)
-		if !strings.HasPrefix(lower, "xiaoyutoolbox") || !strings.HasSuffix(lower, ".exe") {
+		if !strings.HasPrefix(lower, "kogyokubox") || !strings.HasSuffix(lower, ".exe") {
 			continue
 		}
 		if strings.Contains(lower, "setup") || strings.Contains(lower, "installer") {
@@ -822,7 +822,7 @@ func fetchManifest() (releaseInfo, error) {
 	if err != nil {
 		return releaseInfo{}, err
 	}
-	req.Header.Set("User-Agent", "XiaoyuToolbox/"+currentBuild.Version)
+	req.Header.Set("User-Agent", "KogyokuBox/"+currentBuild.Version)
 	req.Header.Set("Cache-Control", "no-cache")
 
 	resp, err := client.Do(req)
@@ -1125,7 +1125,7 @@ func fetchLatestRelease() (githubRelease, githubAsset, error) {
 	if err != nil {
 		return githubRelease{}, githubAsset{}, err
 	}
-	req.Header.Set("User-Agent", "XiaoyuToolbox/"+currentBuild.Version)
+	req.Header.Set("User-Agent", "KogyokuBox/"+currentBuild.Version)
 	req.Header.Set("Accept", "application/vnd.github+json")
 
 	resp, err := client.Do(req)
@@ -1178,7 +1178,7 @@ func downloadUpdateAsset(rel releaseInfo, expectedHash string) {
 		fail("创建下载请求失败")
 		return
 	}
-	req.Header.Set("User-Agent", "XiaoyuToolbox/"+currentBuild.Version)
+	req.Header.Set("User-Agent", "KogyokuBox/"+currentBuild.Version)
 
 	resp, err := client.Do(req)
 	if err != nil {

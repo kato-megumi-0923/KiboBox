@@ -50,7 +50,7 @@ func configRoot() string {
 	if local == "" {
 		return ""
 	}
-	return filepath.Join(local, "XiaoyuToolbox")
+	return filepath.Join(local, "KogyokuBox")
 }
 
 func settingsPath() (string, error) {

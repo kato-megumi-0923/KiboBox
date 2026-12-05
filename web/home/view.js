@@ -1,0 +1,658 @@
+// 家园页的界面层：只管渲染与交互，数值全部来自 HomeEngine（engine.js）。
+(() => {
+  const E = window.HomeEngine;
+  if (!E) return;
+  const state = E.state;
+  const $ = (id) => document.getElementById(id);
+  const BOOST_CYCLE = [1.0, 1.35, 1.5, 2.0];
+
+  let tab = "income";
+  let foodFilter = "all";
+  let sortKey = "coinsPerPlotHour";
+  let desc = true;
+  let cropFilter = "all";
+  let currentDish = null;
+  let booted = false;
+
+  const fmtInt = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString("zh-CN") : "—");
+  const fmt1 = (n) => (Number.isFinite(n) && n !== 0 ? n.toFixed(1) : "—");
+  const pct = (n) => `${Math.round(n * 100)}%`;
+
+  function tierLabel(level) {
+    return ["", "普通 · 1星", "优质 · 2星", "卓越 · 3星", "完美 · 4星", "臻品 · 5星"][level] || "";
+  }
+
+  function activePane() {
+    return document.querySelector(`[data-pane="${tab}"]`);
+  }
+
+  function switchTab(next) {
+    tab = next;
+    for (const button of $("home-tabs").querySelectorAll("[data-tab]")) {
+      button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+    }
+    for (const pane of document.querySelectorAll("#view-home [data-pane]")) {
+      pane.hidden = pane.dataset.pane !== tab;
+    }
+    renderTab();
+  }
+
+  // —— 共用参数 ——
+  function syncParams() {
+    $("home-normal").value = state.normalPlots;
+    $("home-fertile").value = state.fertilePlots;
+    $("home-plan-hours").value = state.planHours;
+    $("home-plan-hours-2").value = state.planHours;
+    $("home-plan-stock").checked = state.recUseStock;
+    $("home-plan-shop-seeds").checked = state.recIncludeDailyShop;
+    $("home-plan-aux").checked = !state.recLimitAux;
+    $("home-market-mode").value = state.usingTomorrowMarket ? "tomorrow" : "today";
+    $("home-active-production").textContent = productionSummary();
+    $("home-multiplier-wrap").hidden = $("home-market-mode").value !== "manual";
+  }
+
+  function allMarketTags() {
+    const set = new Set();
+    for (const food of E.foods) for (const tag of food.marketTags || []) set.add(tag);
+    for (const seed of E.seeds) for (const tag of seed.marketTags || []) set.add(tag);
+    return Array.from(set).sort();
+  }
+
+  // 手动倍率：把同一个倍率写进全部行情标签，只影响本地估算，不改接口数据。
+  function applyManualMultiplier(value) {
+    const mult = Math.max(1, Math.min(3, Number(value) || 1));
+    state.marketBoosts = {};
+    if (mult > 1) for (const tag of allMarketTags()) state.marketBoosts[tag] = mult;
+    headerRefresh();
+    renderMarket();
+    E.saveSettings();
+  }
+
+  function productionSummary() {
+    const bits = [];
+    if (state.plantPioneerPct) bits.push(`种植先锋 ${state.plantPioneerPct}%`);
+    if (state.waterPioneerPct) bits.push(`浇水先锋 ${state.waterPioneerPct}%`);
+    if (state.waterSpeedPct) bits.push(`浇水提速 ${state.waterSpeedPct}%`);
+    if (state.seedSavePct) bits.push(`省种 ${state.seedSavePct}%`);
+    if (state.craftSpeedPct) bits.push(`加工提速 ${state.craftSpeedPct}%`);
+    if (state.techTool1) bits.push("农具Ⅰ");
+    if (state.techTool2) bits.push("农具Ⅱ");
+    if (state.techCookTool1) bits.push("加工工具Ⅰ");
+    if (state.techCookTool2) bits.push("加工工具Ⅱ");
+    if (state.techCookMaster) bits.push("料理达人");
+    if (state.techSoilLevel) bits.push(`土壤 ${state.techSoilLevel === 2 ? "Ⅱ" : "Ⅰ"}`);
+    return bits.length ? `奇波与科技：${bits.join(" · ")}` : "奇波与科技：未加成";
+  }
+
+  function applyPlots() {
+    const normal = Math.max(0, Math.min(200, Number($("home-normal").value) || 0));
+    const fertile = Math.max(0, Math.min(200, Number($("home-fertile").value) || 0));
+    state.normalPlots = normal;
+    state.fertilePlots = fertile;
+    headerRefresh();
+  }
+
+  function headerRefresh() {
+    if (!E.raw) return;
+    E.compute();
+    renderTab();
+    E.saveSettings();
+  }
+
+  function setPlanHours(value) {
+    state.planHours = Math.max(1, Math.min(48, Number(value) || 8));
+    $("home-plan-hours").value = state.planHours;
+    $("home-plan-hours-2").value = state.planHours;
+    if (tab === "plan") renderPlan(true);
+  }
+
+  // —— 收益 ——
+  function filteredFoods() {
+    let rows = E.foods.filter((food) => food.coinsPerPlotHour > 0);
+    if (state.tierFilter && state.tierFilter !== "all") {
+      rows = rows.filter((food) => String(food.tierLevel) === state.tierFilter);
+    }
+    if (foodFilter === "farm") rows = rows.filter((food) => food.isPureFarm);
+    if (foodFilter === "aux") rows = rows.filter((food) => !food.isPureFarm);
+    if (foodFilter === "stock") rows = rows.filter((food) => food.inventoryCraftable > 0);
+    const query = $("home-search").value.trim().toLowerCase();
+    if (query) {
+      rows = rows.filter((food) => {
+        const hay = [food.name, ...(food.crops || []).map((c) => c.name), ...(food.aux || []).map((a) => a.name), ...(food.marketTags || [])]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(query);
+      });
+    }
+    const key = sortKey;
+    rows.sort((a, b) => (desc ? b[key] - a[key] : a[key] - b[key]));
+    return rows;
+  }
+
+  function renderIncome() {
+    const rows = filteredFoods();
+    const body = $("home-food-rows");
+    body.replaceChildren();
+    $("home-food-empty").hidden = rows.length > 0;
+
+    const frag = document.createDocumentFragment();
+    for (const food of rows) {
+      const tr = document.createElement("tr");
+      tr.tabIndex = 0;
+      tr.dataset.id = food.id;
+      const market = food.marketMult > 1
+        ? `<span class="pill pill-market">${food.matchedTag ? `${food.matchedTag} ` : ""}行情 ×${food.marketMult}</span>`
+        : "";
+      tr.innerHTML = `
+        <td>
+          <div class="dish-cell">
+            <img class="dish-thumb" src="${thumb(food.image)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+            <div class="dish-copy">
+              <div class="dish-name">${food.name}</div>
+              <div class="dish-sub"><span class="pill">${tierLabel(food.tierLevel)}</span>${market}</div>
+            </div>
+          </div>
+        </td>
+        <td class="num"><span class="strong">${fmtInt(food.effectivePrice)}</span>${food.marketMult > 1 ? `<div class="sub">原 ${fmtInt(food.basePrice)}</div>` : ""}</td>
+        <td class="num">${E.fmtPlotHours(food.totalPlotHours)}</td>
+        <td class="num"><span class="strong accent">${fmt1(food.coinsPerPlotHour)}</span></td>
+        <td class="num">${E.fmtDuration(food.cookSec)}</td>
+        <td class="num">${food.inventoryCraftable > 0 ? `${food.inventoryCraftable} 份<div class="sub">${fmtInt(food.inventoryValue)} 币</div>` : '<span class="sub">—</span>'}</td>
+        <td class="num">${food.valueMultiplier > 0 ? `${food.valueMultiplier.toFixed(2)}×` : "—"}</td>`;
+      tr.addEventListener("click", () => openRecipe(food));
+      tr.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openRecipe(food);
+        }
+      });
+      frag.appendChild(tr);
+    }
+    body.appendChild(frag);
+
+    const best = rows.slice().sort((a, b) => b.coinsPerPlotHour - a.coinsPerPlotHour)[0];
+    $("home-best-rate").textContent = best ? `${fmt1(best.coinsPerPlotHour)} 币/田·时` : "—";
+    $("home-best-name").textContent = best ? best.name : "";
+    $("home-all-rate").textContent = best ? `${fmtInt(best.totalPlotsCoinsPerHour)} 币/时` : "—";
+    const total = state.normalPlots + state.fertilePlots;
+    $("home-plot-note").textContent = `按 ${total} 块田（常规 ${state.normalPlots} + 良田 ${state.fertilePlots}）`;
+    renderMarketMetric();
+  }
+
+  function thumb(path) {
+    if (!path) return "./icons/app.png";
+    return path.startsWith("http") ? path : `https://promilia.wiki${path}`;
+  }
+
+  function renderMarketMetric() {
+    const boosted = Object.entries(state.marketBoosts || {}).filter(([, value]) => value > 1);
+    const mode = state.usingTomorrowMarket ? "明日预估" : "今日实价";
+    $("home-market-value").textContent = mode;
+    $("home-market-hint").textContent = boosted.length
+      ? `${boosted.map(([tag, value]) => `${tag} ×${value}`).join(" · ")}`
+      : "没有行情加成";
+  }
+
+  // —— 料理详情 ——
+  function openRecipe(food, crafts = 10) {
+    currentDish = food;
+    const dialog = $("home-recipe");
+    $("home-recipe-title").textContent = food.name;
+    $("home-recipe-metrics").textContent =
+      `${tierLabel(food.tierLevel)} · 售价 ${fmtInt(food.effectivePrice)} 币 · ${E.fmtPlotHours(food.totalPlotHours)} / 份 · 单块 ${fmt1(food.coinsPerPlotHour)} 币/田·时`;
+    $("home-recipe-crafts").value = crafts;
+    $("home-recipe-deduct").checked = true;
+    renderRecipeRows();
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function renderRecipeRows() {
+    if (!currentDish) return;
+    const crafts = Math.max(1, Number($("home-recipe-crafts").value) || 1);
+    const deduct = $("home-recipe-deduct").checked;
+    const plan = E.recipePlan(currentDish.id, crafts, deduct);
+    const rows = $("home-recipe-rows");
+    rows.replaceChildren();
+    if (!plan) {
+      $("home-recipe-hint").hidden = false;
+      $("home-recipe-hint").textContent = "这个料理没有配方数据。";
+      return;
+    }
+    for (const row of plan.rows) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${row.name}</td><td class="num">${fmtQty(row.need)}</td><td class="num">${deduct ? fmtQty(row.stock) : "—"}</td><td class="num ${row.short ? "short" : ""}">${deduct && row.missing > 0 ? fmtQty(row.missing) : "—"}</td>`;
+      rows.appendChild(tr);
+    }
+    const shortage = $("home-recipe-shortage");
+    shortage.replaceChildren();
+    for (const row of plan.shortage) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${row.name}</td><td>${row.kind === "crop" ? "作物" : row.kind === "semi" ? "半成品" : "材料"}</td><td class="num">${fmtQty(row.qty)}</td>`;
+      shortage.appendChild(tr);
+    }
+    $("home-recipe-hint").hidden = plan.shortage.length > 0;
+    if (!plan.shortage.length) $("home-recipe-hint").textContent = "库存够做，没有缺料。";
+  }
+
+  function fmtQty(n) {
+    if (!Number.isFinite(n)) return "—";
+    return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  }
+
+  // —— 作物 ——
+  function renderCrops() {
+    const body = $("home-crop-rows");
+    body.replaceChildren();
+    let rows = E.seeds.slice();
+    if (cropFilter === "fertile") rows = rows.filter((seed) => seed.supportsFertile);
+    const query = $("home-crop-search").value.trim().toLowerCase();
+    if (query) rows = rows.filter((seed) => `${seed.name} ${seed.cropName}`.toLowerCase().includes(query));
+    rows.sort((a, b) => b.bestDishPerPlotHour - a.bestDishPerPlotHour);
+    const frag = document.createDocumentFragment();
+    for (const seed of rows) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><div class="dish-name">${seed.name}</div><div class="sub">${seed.cropName || ""}</div></td>
+        <td>${(seed.fields || []).join(" / ")}</td>
+        <td class="num">${seed.effGrowMin > 0 ? `${Math.round(seed.effGrowMin)} 分` : "—"}</td>
+        <td class="num">${seed.effYield ? fmtQty(Number(seed.effYield.toFixed(2))) : "—"}</td>
+        <td class="num">${E.fmtPlotHours(seed.plotHoursPerUnit)}</td>
+        <td class="num">${fmt1(seed.directPerPlotHour)}</td>
+        <td>${seed.bestDish ? `${seed.bestDish.name} <span class="sub">${fmt1(seed.bestDishPerPlotHour)} 币/田·时</span>` : '<span class="sub">直接卖更划算</span>'}</td>
+        <td class="num">${seed.liftRatio > 0 ? `${seed.liftRatio.toFixed(2)}×` : "—"}</td>`;
+      frag.appendChild(tr);
+    }
+    body.appendChild(frag);
+  }
+
+  // —— 行商 ——
+  function renderMarket() {
+    $("home-market-date").textContent = state.marketDate ? `最近同步 ${state.marketDate}` : "还没有同步记录";
+    const today = $("home-market-today");
+    const tomorrow = $("home-market-tomorrow");
+    today.replaceChildren();
+    tomorrow.replaceChildren();
+    const tags = allMarketTags();
+    for (const tag of tags) {
+      today.appendChild(marketChip(tag, Number(state.marketBoosts[tag] || 1), () => cycleBoost(tag)));
+    }
+    for (const tag of state.tomorrowMarketTags || []) {
+      const chip = document.createElement("span");
+      chip.className = "chip chip-static";
+      chip.textContent = tag;
+      tomorrow.appendChild(chip);
+    }
+    if (!(state.tomorrowMarketTags || []).length) {
+      const note = document.createElement("span");
+      note.className = "sub";
+      note.textContent = "没有明日预估数据，等下一次同步。";
+      tomorrow.appendChild(note);
+    }
+  }
+
+  function marketChip(tag, value, onClick) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.setAttribute("aria-pressed", String(value > 1));
+    chip.textContent = value > 1 ? `${tag} ×${value}` : tag;
+    if (onClick) chip.addEventListener("click", onClick);
+    return chip;
+  }
+
+  function cycleBoost(tag) {
+    const current = Number(state.marketBoosts[tag] || 1);
+    const index = BOOST_CYCLE.findIndex((value) => Math.abs(value - current) < 1e-6);
+    const next = BOOST_CYCLE[(index + 1) % BOOST_CYCLE.length];
+    if (next <= 1) delete state.marketBoosts[tag];
+    else state.marketBoosts[tag] = next;
+    headerRefresh();
+    renderMarket();
+    E.saveSettings();
+  }
+
+  // —— 推荐 ——
+  function renderPlan(force = false) {
+    if (!E.raw) return;
+    state.recUseStock = $("home-plan-stock").checked;
+    state.recIncludeDailyShop = $("home-plan-shop-seeds").checked;
+    state.recLimitAux = !$("home-plan-aux").checked;
+    const plan = E.recommend();
+    $("home-plan-coins").textContent = `${fmtInt(plan.totalCoins)} 币`;
+    $("home-plan-dishes").textContent = `${plan.totalDishes} 份料理`;
+    $("home-plan-hours-used").textContent = `${plan.usedPlotHours.toFixed(1)} / ${plan.budgetPlotHours.toFixed(0)} 田·时`;
+    $("home-plan-budget").textContent = `${state.normalPlots + state.fertilePlots} 块 × ${state.planHours} 小时`;
+    $("home-plan-shop").textContent = `${fmtInt(plan.totalShopCost)} 币`;
+    $("home-plan-shop-seeds").textContent = `买入 ${fmtInt(plan.totalShopSeeds)} 颗种子`;
+    $("home-plan-summary").textContent = plan.truncated
+      ? "排到计划上限后被截断，下面的结果是已排下的部分。"
+      : "按当前田地、库存和计划时长排田。";
+    $("home-plan-note").textContent = `${plan.dishList.length} 种料理 · ${plan.plantList.length} 种种子`;
+
+    const dishRows = $("home-plan-dish-rows");
+    dishRows.replaceChildren();
+    for (const item of plan.dishList.slice(0, 12)) {
+      const tr = document.createElement("tr");
+      const origin = item.stockOnlyCrafts && item.stockOnlyCrafts === item.crafts
+        ? "纯库存"
+        : item.farmCrafts ? "新种植" : "库存+种植";
+      tr.innerHTML = `<td>${item.food.name}</td><td class="num">≈ ${fmtInt(item.qty)}</td><td class="num">${fmtInt(item.revenue)}</td><td class="num sub">${origin}</td>`;
+      dishRows.appendChild(tr);
+    }
+    const plantRows = $("home-plan-plant-rows");
+    plantRows.replaceChildren();
+    for (const item of plan.plantList.slice(0, 12)) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${item.seed.name}</td><td class="num">${fmtInt(item.seedsUsed)}</td><td class="num">${fmtInt(item.estHarvest)}</td><td class="num">${item.fromShop ? `${item.shopPacks} 包 / ${fmtInt(item.shopCost)} 币` : "库存"}</td><td class="num">${item.suggestedPlots.toFixed(1)}</td>`;
+      plantRows.appendChild(tr);
+    }
+    if (!plan.dishList.length) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = '<td colspan="4" class="sub">当前条件下排不出料理，试试放宽库存或买种限制。</td>';
+      dishRows.appendChild(tr);
+    }
+    if (!plan.plantList.length) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = '<td colspan="5" class="sub">这一轮不需要新种植。</td>';
+      plantRows.appendChild(tr);
+    }
+  }
+
+  // —— 库存 ——
+  function renderInventory() {
+    const grid = $("home-inv-rows");
+    grid.replaceChildren();
+    const query = $("home-inv-search").value.trim().toLowerCase();
+    const entries = Object.entries(state.inventory)
+      .filter(([id, qty]) => qty > 0)
+      .map(([id, qty]) => ({ id, qty, item: E.itemById(id) }))
+      .filter((row) => row.item)
+      .filter((row) => !query || row.item.name.toLowerCase().includes(query))
+      .sort((a, b) => b.qty - a.qty);
+    $("home-inv-empty").hidden = entries.length > 0;
+    for (const row of entries) {
+      const cell = document.createElement("label");
+      cell.className = "inv-cell";
+      cell.innerHTML = `<span class="inv-name">${row.item.name}</span>`;
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.step = "1";
+      input.value = String(row.qty);
+      input.addEventListener("change", () => {
+        const qty = Math.max(0, Number(input.value) || 0);
+        state.inventory[row.id] = qty;
+        E.compute();
+        E.saveSettings();
+        renderIncome();
+        if (tab === "inventory") renderInventory();
+      });
+      cell.appendChild(input);
+      grid.appendChild(cell);
+    }
+    $("home-inv-summary").textContent = `${entries.length} 种物品 · 改动会直接影响收益榜与缺料`;
+  }
+
+  function setInventory(map) {
+    state.inventory = map;
+    E.compute();
+    E.saveSettings();
+    renderInventory();
+    renderIncome();
+  }
+
+  // —— 渲染入口 ——
+  function renderTab() {
+    if (tab === "income") renderIncome();
+    else if (tab === "crops") renderCrops();
+    else if (tab === "market") renderMarket();
+    else if (tab === "plan") renderPlan();
+    else if (tab === "inventory") renderInventory();
+  }
+
+  // —— 事件 ——
+  function bind() {
+    try {
+      bindInner();
+    } catch (error) {
+      $("home-sub").textContent = `家园页绑定失败：${error.message || error}`;
+    }
+  }
+
+  function bindInner() {
+    $("home-production-open").addEventListener("click", openProduction);
+    $("home-production-done").addEventListener("click", applyProduction);
+    $("home-inv-import").addEventListener("click", importInventoryJson);
+    $("home-inv-scan").addEventListener("click", importInventoryImage);
+    $("home-inv-clear").addEventListener("click", () => setInventory({}));
+
+    $("home-tabs").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-tab]");
+      if (button) switchTab(button.dataset.tab);
+    });
+    $("home-normal").addEventListener("change", () => { applyPlots(); E.saveSettings(); });
+    $("home-fertile").addEventListener("change", () => { applyPlots(); E.saveSettings(); });
+    $("home-plan-hours").addEventListener("change", (event) => setPlanHours(event.target.value));
+    $("home-plan-hours-2").addEventListener("change", (event) => setPlanHours(event.target.value));
+    $("home-tier").addEventListener("change", (event) => { state.tierFilter = event.target.value; renderIncome(); });
+    $("home-search").addEventListener("input", renderIncome);
+    $("home-crop-search").addEventListener("input", renderCrops);
+    $("home-inv-search").addEventListener("input", renderInventory);
+
+    $("home-food-filter").addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-value]");
+      if (!chip) return;
+      foodFilter = chip.dataset.value;
+      for (const item of $("home-food-filter").querySelectorAll("[data-value]")) {
+        item.setAttribute("aria-pressed", String(item.dataset.value === foodFilter));
+      }
+      renderIncome();
+    });
+    $("home-crop-filter").addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-value]");
+      if (!chip) return;
+      cropFilter = chip.dataset.value;
+      for (const item of $("home-crop-filter").querySelectorAll("[data-value]")) {
+        item.setAttribute("aria-pressed", String(item.dataset.value === cropFilter));
+      }
+      renderCrops();
+    });
+    $("home-food-table").querySelector("thead").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-sort]");
+      if (!button) return;
+      const map = { price: "effectivePrice", plot: "totalPlotHours", rate: "coinsPerPlotHour", cook: "cookSec", stock: "inventoryCraftable", lift: "valueMultiplier" };
+      const key = map[button.dataset.sort];
+      if (!key) return;
+      desc = key === sortKey ? !desc : true;
+      sortKey = key;
+      renderIncome();
+    });
+
+    $("home-market-mode").addEventListener("change", (event) => {
+      const mode = event.target.value;
+      state.usingTomorrowMarket = mode === "tomorrow";
+      $("home-multiplier-wrap").hidden = mode !== "manual";
+      if (mode === "manual") {
+        if (!$("home-multiplier").value) $("home-multiplier").value = "1.35";
+        applyManualMultiplier($("home-multiplier").value);
+      } else {
+        headerRefresh();
+        renderMarket();
+      }
+    });
+    $("home-multiplier").addEventListener("change", (event) => applyManualMultiplier(event.target.value));
+    $("home-market-sync").addEventListener("click", syncMarket);
+    $("home-market-clear").addEventListener("click", () => {
+      state.marketBoosts = {};
+      headerRefresh();
+      renderMarket();
+      E.saveSettings();
+    });
+
+    $("home-plan-run").addEventListener("click", () => renderPlan(true));
+    for (const id of ["home-plan-stock", "home-plan-shop-seeds", "home-plan-aux"]) {
+      $(id).addEventListener("change", () => renderPlan(true));
+    }
+
+    $("home-recipe-crafts").addEventListener("input", renderRecipeRows);
+    $("home-recipe-deduct").addEventListener("change", renderRecipeRows);
+    for (const dialog of [$("home-recipe"), $("home-production")]) {
+      dialog.addEventListener("click", (event) => {
+        if (event.target.closest("[data-close]")) dialog.close();
+      });
+    }
+  }
+
+  async function syncMarket() {
+    const status = $("home-market-status");
+    status.hidden = false;
+    if (!window.mygo || !window.mygo.call) {
+      status.textContent = "当前不在桌面宿主里，无法联网同步。";
+      return;
+    }
+    status.textContent = "正在同步…";
+    try {
+      const result = await window.mygo.call("InventoryService.SyncOnlineMarket");
+      const tags = (result && (result.tags || result.Tags)) || [];
+      const date = (result && (result.date || result.Date)) || "";
+      if (tags.length) {
+        state.marketBoosts = {};
+        for (const tag of tags) state.marketBoosts[tag] = 1.35;
+        state.todayMarketTags = tags;
+        state.marketDate = date || new Date().toISOString().slice(0, 10);
+        state.usingTomorrowMarket = false;
+      }
+      headerRefresh();
+      renderMarket();
+      status.textContent = tags.length ? `同步到 ${tags.length} 个加成标签` : "接口没有返回加成标签";
+    } catch (error) {
+      status.textContent = `同步失败：${error && error.message ? error.message : error}`;
+    }
+  }
+
+  function openProduction() {
+    try {
+      $("home-farm-speed").value = state.farmSpeedPct;
+      $("home-craft-speed").value = state.craftSpeedPct;
+      $("home-plant-pioneer").value = state.plantPioneerPct;
+      $("home-water-pioneer").value = state.waterPioneerPct;
+      $("home-water-speed").value = state.waterSpeedPct;
+      $("home-seed-save").value = state.seedSavePct;
+      $("home-soil-level").value = String(state.techSoilLevel || 0);
+      $("home-tech-tool1").checked = Boolean(state.techTool1);
+      $("home-tech-tool2").checked = Boolean(state.techTool2);
+      $("home-tech-cookmaster").checked = Boolean(state.techCookMaster);
+      $("home-tech-cook1").checked = Boolean(state.techCookTool1);
+      $("home-tech-cook2").checked = Boolean(state.techCookTool2);
+      $("home-production-note").textContent = "这些加成同样作用于作物与推荐。";
+      $("home-production").showModal();
+    } catch (error) {
+      $("home-sub").textContent = `打开奇波与科技失败：${error.message || error}`;
+    }
+  }
+
+  function applyProduction() {
+    state.farmSpeedPct = Number($("home-farm-speed").value) || 0;
+    state.craftSpeedPct = Number($("home-craft-speed").value) || 0;
+    state.plantPioneerPct = Number($("home-plant-pioneer").value) || 0;
+    state.waterPioneerPct = Number($("home-water-pioneer").value) || 0;
+    state.waterSpeedPct = Number($("home-water-speed").value) || 0;
+    state.seedSavePct = Number($("home-seed-save").value) || 0;
+    state.techSoilLevel = Number($("home-soil-level").value) || 0;
+    state.techTool1 = $("home-tech-tool1").checked;
+    state.techTool2 = $("home-tech-tool2").checked;
+    state.techCookMaster = $("home-tech-cookmaster").checked;
+    state.techCookTool1 = $("home-tech-cook1").checked;
+    state.techCookTool2 = $("home-tech-cook2").checked;
+    $("home-production").close();
+    $("home-active-production").textContent = productionSummary();
+    E.compute();
+    renderTab();
+    E.saveSettings();
+  }
+
+  async function importInventoryJson() {
+    if (!window.mygo || !window.mygo.call) return;
+    const path = window.prompt("粘贴 inventory.json 的完整路径");
+    if (!path) return;
+    try {
+      const raw = await window.mygo.call("InventoryService.ReadInventoryJSON", path);
+      applyInventoryPayload(JSON.parse(raw));
+    } catch (error) {
+      $("home-inv-status").textContent = `导入失败：${error && error.message ? error.message : error}`;
+    }
+  }
+
+  function importInventoryImage() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      if (!file || !window.mygo || !window.mygo.call) return;
+      $("home-inv-status").textContent = "正在识别…";
+      const dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(file);
+      });
+      try {
+        const result = await window.mygo.call("InventoryService.RecognizeImage", dataUrl);
+        const items = (result && (result.items || result.Items)) || [];
+        const map = { ...state.inventory };
+        for (const item of items) {
+          const name = item.name || item.Name;
+          const qty = Number(item.qty ?? item.Qty ?? 0);
+          const found = E.itemByName(name);
+          if (found && qty > 0) map[found.id] = (map[found.id] || 0) + qty;
+        }
+        setInventory(map);
+        $("home-inv-status").textContent = `识别到 ${items.length} 项，已并入库存`;
+      } catch (error) {
+        $("home-inv-status").textContent = `识别失败：${error && error.message ? error.message : error}`;
+      }
+    });
+    input.click();
+  }
+
+  function applyInventoryPayload(payload) {
+    if (!payload || typeof payload !== "object") return;
+    const map = {};
+    const source = payload.items || payload.inventory || payload;
+    if (Array.isArray(source)) {
+      for (const row of source) {
+        const name = row.name || row.Name;
+        const qty = Number(row.count ?? row.qty ?? row.Qty ?? 0);
+        const found = E.itemByName(name);
+        if (found && qty > 0) map[found.id] = (map[found.id] || 0) + qty;
+      }
+    } else {
+      for (const [key, value] of Object.entries(source)) {
+        const found = E.itemById(key) || E.itemByName(key);
+        if (found) map[found.id] = Number(value) || 0;
+      }
+    }
+    setInventory(map);
+    $("home-inv-status").textContent = "库存已导入";
+  }
+
+  async function boot() {
+    if (booted) return;
+    booted = true;
+    await E.loadData();
+    await E.loadSettings();
+    state.tierFilter = "1";
+    syncParams();
+    E.compute();
+    renderTab();
+    const raw = E.raw;
+    $("home-sub").textContent = `蓝色星原：旅谣 · ${raw.version} · ${raw.counts.foods} 料理 / ${raw.counts.seeds} 种子`;
+    $("home-tier").value = state.tierFilter;
+    bind();
+  }
+
+  boot().catch((error) => {
+    const sub = $("home-sub");
+    if (sub) sub.textContent = `数据加载失败：${error.message || error}`;
+  });
+})();

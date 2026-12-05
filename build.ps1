@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $projectPath = $PSScriptRoot
 $buildPath = Join-Path $projectPath 'build'
 $stageName = '.mygo-' + [guid]::NewGuid().ToString('N')
@@ -22,10 +22,10 @@ try {
 
     $arch = go env GOARCH
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $outputPath = Join-Path $buildPath 'XiaoyuToolbox.exe'
-    $legacyPath = Join-Path $buildPath "mygo/windows-$arch/XiaoyuToolbox.exe"
-    $compiledPath = Join-Path $stagePath "windows-$arch/XiaoyuToolbox.exe"
-    Get-Process -Name XiaoyuToolbox -ErrorAction SilentlyContinue |
+    $outputPath = Join-Path $buildPath 'KogyokuBox.exe'
+    $legacyPath = Join-Path $buildPath "mygo/windows-$arch/KogyokuBox.exe"
+    $compiledPath = Join-Path $stagePath "windows-$arch/KogyokuBox.exe"
+    Get-Process -Name KogyokuBox -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -in @($outputPath, $legacyPath) } |
         ForEach-Object {
             Stop-Process -InputObject $_ -Force
@@ -51,7 +51,7 @@ try {
         version   = $meta.version
         build     = $buildDate
         builtAt   = $builtAt
-        assetName = 'XiaoyuToolbox.exe'
+        assetName = 'KogyokuBox.exe'
         size      = $exeInfo.Length
         sha256    = $sha
         notes     = $notes

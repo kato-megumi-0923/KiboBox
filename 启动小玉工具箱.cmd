@@ -1,10 +1,10 @@
 @echo off
 cd /d "%~dp0"
-if not exist "build\XiaoyuToolbox.exe" (
+if not exist "build\KogyokuBox.exe" (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
     if errorlevel 1 (
         pause
         exit /b 1
     )
 )
-start "" "%~dp0build\XiaoyuToolbox.exe"
+start "" "%~dp0build\KogyokuBox.exe"

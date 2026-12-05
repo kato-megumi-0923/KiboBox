@@ -1,7 +1,7 @@
 {
-  "name": "XiaoyuToolbox",
-  "slug": "xiaoyu-toolbox",
-  "identifier": "com.mygo.xiaoyutoolbox",
+  "name": "KogyokuBox",
+  "slug": "kogyoku-box",
+  "identifier": "com.mygo.kogyokubox",
   "version": "0.1.0",
   "icon": "web/data/art/500609.png",
   "out": "build",

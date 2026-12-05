@@ -1606,9 +1606,48 @@ function syncTabIndicator(nav, instant = false) {
   }
 }
 
+let homeAssets = null;
+// 家园页是星原计算器搬过来的独立脚本，第一次进入时再取，避免首屏多付一份解析成本。
+function ensureHomeLoaded() {
+  if (homeAssets) return homeAssets;
+  homeAssets = fetch("./home/home.html")
+    .then((response) => {
+      if (!response.ok) throw new Error(`家园页加载失败：${response.status}`);
+      return response.text();
+    })
+    .then((markup) => {
+      const view = byId("view-home");
+      view.replaceChildren();
+      const style = document.createElement("link");
+      style.rel = "stylesheet";
+      style.href = "./home/home.css";
+      document.head.appendChild(style);
+      view.innerHTML = markup;
+      const load = (src) =>
+        new Promise((resolve) => {
+          const script = document.createElement("script");
+          script.src = src;
+          script.onload = resolve;
+          script.onerror = resolve;
+          document.body.appendChild(script);
+        });
+      return load("./home/engine.js").then(() => load("./home/view.js"));
+    })
+    .catch((error) => {
+      const view = byId("view-home");
+      const notice = document.createElement("p");
+      notice.className = "counter-note muted";
+      notice.textContent = String(error.message || error);
+      view.replaceChildren(notice);
+      homeAssets = null;
+    });
+  return homeAssets;
+}
+
 function setPage(name, focus = false) {
   const previous = page;
   page = pages.includes(name) ? name : "catalog";
+  if (page === "home") ensureHomeLoaded();
   for (const button of byId("view-tabs").querySelectorAll("[data-view]")) {
     const active = button.dataset.view === page;
     button.setAttribute("aria-pressed", String(active));

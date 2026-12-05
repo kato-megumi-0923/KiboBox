@@ -1,4 +1,4 @@
-module kibobox
+module kogyokubox
 
 go 1.27.3
 
