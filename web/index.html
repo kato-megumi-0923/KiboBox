@@ -88,16 +88,11 @@
         <div class="filter-bar">
           <div class="filter-items" id="filter-items"></div>
           <div class="filter-tools">
-            <button type="button" class="quiet search-toggle" id="search-toggle" aria-expanded="false" aria-controls="search-panel" title="搜索奇波"><span class="search-icon" aria-hidden="true"></span><span id="search-label">搜索</span></button>
+            <label class="search inline-search"><span class="search-icon" aria-hidden="true"></span>
+              <input id="query" type="search" aria-label="搜索奇波" placeholder="搜索名称、编号、工种" autocomplete="off">
+            </label>
             <button type="button" class="quiet" id="reset">重置</button>
             <button type="button" class="outline" id="configure"><span aria-hidden="true">☷</span> 配置筛选</button>
-          </div>
-        </div>
-        <div id="search-panel" class="search-panel" inert>
-          <div class="search-panel-body">
-            <label class="search"><span class="search-icon" aria-hidden="true"></span>
-              <input id="query" type="search" aria-label="搜索奇波" placeholder="搜索名称、编号、种族或工种" autocomplete="off">
-            </label>
           </div>
         </div>
       </section>

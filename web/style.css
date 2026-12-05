@@ -156,19 +156,11 @@ h1, h2, h3, p { margin-top: 0; }
 .filter-tools, .filter-items, .result-bar, .result-tools { display: flex; align-items: center; gap: 8px; }
 .filter-items { flex: 1 1 560px; min-width: 0; flex-wrap: wrap; }
 .filter-tools { margin-left: auto; }
-.search-toggle { display: inline-flex; align-items: center; gap: 10px; max-width: 230px; }
-.search-toggle span:last-child { overflow: hidden; text-overflow: ellipsis; }
-.search-toggle[aria-expanded="true"], .search-toggle[data-active="true"] { color: var(--accent); background: var(--hover); }
-.search-panel {
-  display: grid; grid-template-rows: 0fr; opacity: 0; transform: translateY(-7px);
-  transition: grid-template-rows var(--snappy-duration) var(--snappy-ease),
-    transform var(--snappy-duration) var(--snappy-ease), opacity 160ms ease-out;
-}
-.search-panel:not([inert]) { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
-.search-panel-body { overflow: hidden; min-height: 0; display: flex; justify-content: flex-end; }
-.search-panel .search { flex: 0 1 420px; margin: 11px 3px 3px; }
 .search { display: flex; align-items: center; gap: 12px; padding: 0 13px; flex: 1; min-width: 0; min-height: 42px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
-.search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.inline-search { flex: 0 1 258px; min-height: 36px; padding: 0 10px; gap: 8px; border-radius: 9px; background: var(--paper); }
+.inline-search .search-icon { width: 12px; height: 12px; flex-basis: 12px; }
+.inline-search input { min-height: 32px; font-size: 13px; }
+.search:focus-within { border-color: var(--muted); }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; min-height: 38px; background: transparent; }
 .search input:focus-visible { outline: 0; }
 .search-icon { width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 50%; position: relative; flex: 0 0 14px; }
@@ -457,7 +449,6 @@ input[type="checkbox"]:not(.settings-switch):disabled { opacity: .45; cursor: de
   .card-stage { display: none; }
   .detail-info { grid-template-columns: 1fr; }
   .strength-grid { grid-template-columns: 1fr; }
-  .search-toggle { max-width: 155px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, dialog::backdrop {

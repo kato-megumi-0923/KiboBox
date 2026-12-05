@@ -3730,23 +3730,6 @@ function updateDirection() {
   byId("direction").setAttribute("aria-label", descending ? "降序排列" : "升序排列");
 }
 
-function updateSearchLabel() {
-  const toggle = byId("search-toggle");
-  const query = byId("query").value.trim();
-  const collapsed = toggle.getAttribute("aria-expanded") === "false";
-  byId("search-label").textContent = collapsed && query ? `搜索 · ${query}` : "搜索";
-  toggle.dataset.active = Boolean(query);
-  toggle.title = query ? `当前搜索：${query}` : "搜索奇波";
-}
-
-function setSearchExpanded(expanded, focus = true) {
-  const toggle = byId("search-toggle");
-  toggle.setAttribute("aria-expanded", expanded);
-  if (!expanded && focus) toggle.focus();
-  byId("search-panel").inert = !expanded;
-  updateSearchLabel();
-  if (expanded && focus) byId("query").focus({ preventScroll: true });
-}
 
 function bindEvents() {
   for (const button of byId("pets-tabs").querySelectorAll("[data-pets-tab]")) {
@@ -4061,17 +4044,14 @@ function bindEvents() {
       saveIcon.disabled = false;
     }
   });
-  byId("search-toggle").addEventListener("click", () => {
-    setSearchExpanded(byId("search-panel").inert);
-  });
   byId("query").addEventListener("keydown", event => {
-    if (event.key === "Escape" && !event.isComposing) {
+    if (event.key === "Escape" && !event.isComposing && byId("query").value) {
       event.preventDefault();
-      setSearchExpanded(false);
+      byId("query").value = "";
+      renderResults();
     }
   });
   byId("query").addEventListener("input", () => {
-    updateSearchLabel();
     cancelAnimationFrame(queryFrame);
     queryFrame = requestAnimationFrame(renderResults);
   });
@@ -4097,7 +4077,6 @@ function bindEvents() {
   byId("reset").addEventListener("click", () => {
     selected.clear();
     byId("query").value = "";
-    setSearchExpanded(false, false);
     byId("sort").value = "图鉴编号";
     byId("strength-sort").value = "all";
     syncSelectMenu(byId("sort"));
